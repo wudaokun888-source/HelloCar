@@ -34,7 +34,7 @@ fi
 ./gradlew assembleRelease "-Phypercar.officialBuild=$OFFICIAL" "${ARGS[@]:---console=plain}" \
   -x lintVitalRelease -x lintVitalAnalyzeRelease -x lintVitalReportRelease \
   -Dorg.gradle.jvmargs="-Xmx1400m -Dfile.encoding=UTF-8" \
-  -Dkotlin.daemon.jvm.options="-Xmx900m" \
+  -Dkotlin.daemon.jvm.options="-Xmx900m" -Pkotlin.daemon.jvmargs="-Xmx900m" \
   --max-workers=2
 
 APK=app/build/outputs/apk/release/app-release.apk
