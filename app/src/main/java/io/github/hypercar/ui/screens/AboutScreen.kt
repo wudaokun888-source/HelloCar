@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -33,17 +34,21 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.hypercar.core.localizedStatus
 import io.github.hypercar.settings.SettingsStore
@@ -62,7 +67,10 @@ import io.github.hypercar.update.InstallState
 import io.github.hypercar.update.UpdateDownloadService
 import io.github.hypercar.ui.openUpdateBrowser
 
-internal const val SUPPORT_EMAIL = "fw867@dotmail.com"
+internal const val SUPPORT_EMAIL = "Cadillac.Club"
+internal const val PROJECT_URL = "https://github.com/wudaokun-rgb/hellocar"
+/** 赞赏主页（爱发电等）。留空则只显示赞赏码，不显示网页入口。 */
+internal const val SPONSOR_URL = ""
 
 /**
  * 「关于」页（独立 Tab，位于诊断之后）：版本信息、作者、仓库、以及更新检查。
@@ -77,6 +85,7 @@ fun AboutScreen(modifier: Modifier = Modifier) {
     val checking = state is UpdateUiState.Checking
     var versionTaps by remember { mutableIntStateOf(0) }
     var lastVersionTap by remember { mutableLongStateOf(0L) }
+    var showSupportQr by remember { mutableStateOf(false) }
 
     Column(
         modifier = modifier
@@ -97,16 +106,14 @@ fun AboutScreen(modifier: Modifier = Modifier) {
                 Image(
                     painter = painterResource(R.drawable.ic_launcher_glyph),
                     contentDescription = stringResource(R.string.phone_hypercar_logo),
-                    modifier = Modifier.fillMaxSize().scale(1.55f),
+                    modifier = Modifier.fillMaxSize().scale(1.3f),
                 )
             }
             Spacer(modifier = Modifier.width(14.dp))
             Column {
                 Text(
-                    text = "HyperCar",
-                    style = MaterialTheme.typography.titleLarge.copy(
-                        fontFamily = FontFamily.Monospace,
-                    ),
+                    text = "HelloCar",
+                    style = MaterialTheme.typography.titleLarge,
                     color = TextPrimary,
                 )
                 Text(
@@ -142,22 +149,37 @@ fun AboutScreen(modifier: Modifier = Modifier) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             SectionLabel(text = stringResource(R.string.phone_about))
             GlassPanel(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)) {
-                InfoRow(label = stringResource(R.string.phone_author), value = "fw867")
-                InfoRow(label = stringResource(R.string.phone_email), value = SUPPORT_EMAIL) {
-                    try {
-                        context.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:$SUPPORT_EMAIL")))
-                    } catch (_: android.content.ActivityNotFoundException) {
-                        context.getSystemService(ClipboardManager::class.java)
-                            .setPrimaryClip(ClipData.newPlainText("Email", SUPPORT_EMAIL))
-                        Toast.makeText(context, R.string.phone_email_copied, Toast.LENGTH_SHORT).show()
-                    }
+                InfoRow(label = stringResource(R.string.phone_author), value = "凯迪小拉克")
+                InfoRow(label = "抖音号", value = SUPPORT_EMAIL) {
+                    context.getSystemService(ClipboardManager::class.java)
+                        .setPrimaryClip(ClipData.newPlainText("Douyin", SUPPORT_EMAIL))
+                    Toast.makeText(context, "已复制 $SUPPORT_EMAIL，正在打开抖音…", Toast.LENGTH_SHORT).show()
+                    openDouyin(context, SUPPORT_EMAIL)
                 }
                 InfoRow(
                     label = stringResource(R.string.phone_source_repository),
-                    value = "github.com/fw867/hypercar",
-                    onClick = { openUrl(context, "https://github.com/fw867/hypercar") },
+                    value = "github.com/wudaokun-rgb/hellocar",
+                    onClick = { openUrl(context, PROJECT_URL) },
                 )
                 InfoRow(label = stringResource(R.string.phone_update_source), value = "GitHub Releases")
+            }
+        }
+
+        // ---- 赞赏支持 ----
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SectionLabel(text = stringResource(R.string.phone_support_section))
+            GlassPanel(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)) {
+                Text(
+                    text = stringResource(R.string.phone_support_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextSecondary,
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                CapsuleButton(
+                    text = stringResource(R.string.phone_support_action),
+                    onClick = { showSupportQr = true },
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
         }
 
@@ -168,8 +190,13 @@ fun AboutScreen(modifier: Modifier = Modifier) {
                 val install by UpdateInstaller.state.collectAsStateWithLifecycle()
                 val downloading = install as? InstallState.Downloading
                 if (downloading != null) {
-                    Text(stringResource(if (downloading.waiting) R.string.phone_update_waiting
-                        else R.string.phone_update_progress, downloading.percent), color = TextSecondary)
+                    val percent = downloading.percent
+                    val text = when {
+                        !downloading.waiting -> stringResource(R.string.phone_update_progress, percent)
+                        percent == 0 -> stringResource(R.string.phone_update_connecting)
+                        else -> stringResource(R.string.phone_update_waiting, percent)
+                    }
+                    Text(text, color = TextSecondary)
                     CapsuleButton(text = stringResource(R.string.phone_cancel),
                         onClick = { UpdateDownloadService.cancel(context, downloading) }, filled = false)
                 } else when (val s = state) {
@@ -249,6 +276,82 @@ fun AboutScreen(modifier: Modifier = Modifier) {
         }
         Spacer(modifier = Modifier.height(8.dp + LocalFloatingNavBarClearance.current))
     }
+
+    if (showSupportQr) {
+        Dialog(onDismissRequest = { showSupportQr = false }) {
+            Column(
+                modifier = Modifier
+                    .widthIn(max = 340.dp)
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(Color.White)
+                    .padding(horizontal = 20.dp, vertical = 20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    text = stringResource(R.string.phone_support_dialog_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = Color(0xFF1B1B1F),
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = stringResource(R.string.phone_support_dialog_body),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color(0xFF5A5A66),
+                    textAlign = TextAlign.Center,
+                )
+                Spacer(modifier = Modifier.height(14.dp))
+                Image(
+                    painter = painterResource(R.drawable.qr_reward),
+                    contentDescription = stringResource(R.string.phone_support_dialog_title),
+                    modifier = Modifier.size(252.dp),
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                Text(
+                    text = stringResource(R.string.phone_support_dialog_hint),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color(0xFF8A8A96),
+                    textAlign = TextAlign.Center,
+                )
+                Spacer(modifier = Modifier.height(14.dp))
+                CapsuleButton(
+                    text = stringResource(R.string.phone_support_save_wechat),
+                    onClick = {
+                        val saved = saveRewardQr(context)
+                        val wx = context.packageManager.getLaunchIntentForPackage("com.tencent.mm")
+                        Toast.makeText(
+                            context,
+                            if (saved) context.getString(R.string.phone_support_saved_toast)
+                            else context.getString(R.string.phone_support_save_failed_toast),
+                            Toast.LENGTH_LONG,
+                        ).show()
+                        if (wx != null) {
+                            showSupportQr = false
+                            runCatching { context.startActivity(wx.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                if (SPONSOR_URL.isNotBlank()) {
+                    CapsuleButton(
+                        text = stringResource(R.string.phone_support_web_action),
+                        onClick = {
+                            showSupportQr = false
+                            openUrl(context, SPONSOR_URL)
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        filled = false,
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                }
+                CapsuleButton(
+                    text = stringResource(R.string.phone_support_close),
+                    onClick = { showSupportQr = false },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+    }
 }
 
 private fun openUrl(context: android.content.Context, url: String) {
@@ -258,3 +361,35 @@ private fun openUrl(context: android.content.Context, url: String) {
         )
     }
 }
+
+/** 打开抖音：优先用 App 内搜索直达该账号卡片，未安装抖音则退回网页搜索。 */
+private fun openDouyin(context: android.content.Context, keyword: String) {
+    val deep = Intent(
+        Intent.ACTION_VIEW,
+        Uri.parse("snssdk1128://search?keyword=" + Uri.encode(keyword)),
+    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    if (context.packageManager.resolveActivity(deep, 0) != null) {
+        runCatching { context.startActivity(deep) }
+    } else {
+        openUrl(context, "https://www.douyin.com/search/" + Uri.encode(keyword))
+    }
+}
+
+/** 把赞赏码写进相册（Android 29+ 免存储权限），便于微信"扫一扫 → 相册"直接识别。 */
+private fun saveRewardQr(context: android.content.Context): Boolean = runCatching {
+    val bitmap = android.graphics.BitmapFactory.decodeResource(context.resources, R.drawable.qr_reward)
+        ?: return false
+    val values = android.content.ContentValues().apply {
+        put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, "HelloCar_reward.png")
+        put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/png")
+        put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, "Pictures/HelloCar")
+    }
+    val resolver = context.contentResolver
+    val uri = resolver.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+        ?: return false
+    resolver.openOutputStream(uri)?.use { out ->
+        bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
+    } ?: return false
+    true
+}.getOrDefault(false)
+

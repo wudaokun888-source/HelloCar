@@ -721,8 +721,8 @@ object CarUiCaster {
         ) else SettingsStore.encodingPlan
         val limited = browser || SettingsStore.receiverMaxFps != null
         if (running && (caster?.preferredCodec != desiredCodec || videoEncoding?.requested != requested ||
-                caster?.receiverRateLimited != limited)) {
-            HyperCarRepo.log("CARUI: rebuilding home/map encoders codec=$desiredCodec target=${requested.width}x${requested.height}@${requested.fps}")
+                caster?.bitrate != requested.bitrate || caster?.receiverRateLimited != limited)) {
+            HyperCarRepo.log("CARUI: rebuilding home/map encoders codec=$desiredCodec target=${requested.width}x${requested.height}@${requested.fps} bitrate=${requested.bitrate / 1000}kbps")
             // The encoder changes, but playback capture and its mix fallback still belong to this session.
             stopLocked(keepAudio = true)
         }

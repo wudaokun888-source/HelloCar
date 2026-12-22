@@ -1254,6 +1254,8 @@ private fun ResolutionSection() {
                 SettingsStore.videoFps = selected
             }
             Spacer(modifier = Modifier.height(12.dp))
+            BitrateSegment()
+            Spacer(modifier = Modifier.height(12.dp))
             Text(stringResource(R.string.phone_video_codec_next_connection), style = MaterialTheme.typography.bodySmall, color = TextSecondary)
             AdaptiveChoiceGroup(
                 options = listOf("h264" to "H.264", "hevc" to stringResource(R.string.phone_prefer_hevc)),
@@ -1290,7 +1292,40 @@ private fun FpsSegment(fps: Int, onFpsChanged: (Int) -> Unit) {
     )
 }
 
+/** 码率档位：决定动态画面的清晰度；无线链路撑不住时会掉帧，此时降一档。 */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun BitrateSegment() {
+    var preset by rememberSaveable { mutableStateOf(SettingsStore.videoBitratePreset) }
+    Text(
+        text = stringResource(R.string.phone_bitrate),
+        style = MaterialTheme.typography.bodySmall,
+        color = TextSecondary,
+    )
+    Spacer(modifier = Modifier.height(8.dp))
+    AdaptiveChoiceGroup(
+        options = listOf(
+            0 to stringResource(R.string.phone_bitrate_standard),
+            1 to stringResource(R.string.phone_bitrate_high),
+            2 to stringResource(R.string.phone_bitrate_ultra),
+        ),
+        selected = preset,
+        onSelect = { selected ->
+            preset = selected
+            SettingsStore.videoBitratePreset = selected
+        },
+        labelStyle = MaterialTheme.typography.labelMedium,
+    )
+    Text(
+        text = stringResource(R.string.phone_bitrate_hint),
+        style = MaterialTheme.typography.bodySmall,
+        color = TextSecondary,
+    )
+}
+
 /* ---------- 开关组 ---------- */
+
+
 
 @Composable
 private fun AutoConnectSection(startup: io.github.hypercar.session.StartupReadiness) {

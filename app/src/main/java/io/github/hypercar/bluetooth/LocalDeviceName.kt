@@ -15,9 +15,10 @@ internal object LocalDeviceName {
         val name = runCatching {
             app?.getSystemService(BluetoothManager::class.java)?.adapter?.name
         }.getOrNull()
-        return clean(name) ?: clean(Build.MODEL) ?: "HyperCar"
+        return clean(name) ?: clean(Build.MODEL) ?: "HelloCar"
     }
 
     private fun clean(value: String?): String? =
         value?.filterNot { it.isISOControl() }?.trim()?.takeIf { it.isNotEmpty() }
 }
+

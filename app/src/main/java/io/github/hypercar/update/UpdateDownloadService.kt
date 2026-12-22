@@ -72,7 +72,7 @@ class UpdateDownloadService : Service() {
     }
 
     private fun base(info: ReleaseInfo) = Notification.Builder(this, CHANNEL)
-        .setContentTitle("HyperCar ${info.version}")
+        .setContentTitle("HelloCar ${info.version}")
         .setOnlyAlertOnce(true)
         .setContentIntent(PendingIntent.getActivity(this, RESULT, Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE))
@@ -83,7 +83,13 @@ class UpdateDownloadService : Service() {
             Intent(this, UpdateDownloadService::class.java).setAction(cancelAction), PendingIntent.FLAG_IMMUTABLE)
         return base(info).setSmallIcon(android.R.drawable.stat_sys_download)
             .setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
-            .setContentText(getString(if (request.waiting) R.string.phone_update_waiting else R.string.phone_update_progress, percent))
+            .setContentText(
+                when {
+                    !request.waiting -> getString(R.string.phone_update_progress, percent)
+                    percent == 0 -> getString(R.string.phone_update_connecting)
+                    else -> getString(R.string.phone_update_waiting, percent)
+                }
+            )
             .setProgress(100, percent, false).setOngoing(true)
             .addAction(Notification.Action.Builder(null, getString(R.string.phone_cancel), cancel).build())
             .build()
@@ -128,3 +134,4 @@ class UpdateDownloadService : Service() {
         }
     }
 }
+

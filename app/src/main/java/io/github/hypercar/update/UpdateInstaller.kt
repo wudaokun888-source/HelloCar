@@ -119,8 +119,17 @@ internal object UpdateInstaller {
     suspend fun transfer(app: Context, info: ReleaseInfo, progress: suspend (Int, Boolean) -> Unit): InstallState =
         withContext(Dispatchers.IO) {
             try {
+                // 镜像优先（国内快得多），失败再回落到 GitHub 直连；内容由 SHA-256 + 签名把关。
+                // github.com 直连经常数秒无响应：连接 30s、单次读 90s。
+                val urls = (info.apkMirrors + listOfNotNull(info.apkUrl)).distinct()
                 val apk = fetch(File(app.cacheDir, "updates"), info,
-                    open = { InternetRoute.open(app, requireNotNull(info.apkUrl), readTimeoutMs = 20_000) },
+                    opens = urls.map { u ->
+                        {
+                            InternetRoute.open(
+                                app, u, connectTimeoutMs = 30_000, readTimeoutMs = 90_000,
+                            )
+                        }
+                    },
                     matches = { matchesPackage(app, it, info) },
                     waiting = { progress(it, true) }, progress = { progress(it, false) })
                 InstallState.Ready(info, apk)
@@ -141,7 +150,8 @@ internal object UpdateInstaller {
         throw InterruptedDownload(e)
     }
 
-    private suspend fun retryNetwork(waiting: suspend () -> Unit, attempt: suspend () -> Unit) {
+    private suspend fun retryNetwork(waiting: suspend () -> Unit, onRetry: () -> Unit = {},
+                                     attempt: suspend () -> Unit) {
         var backoff = 2_000L
         while (true) {
             currentCoroutineContext().ensureActive()
@@ -149,6 +159,7 @@ internal object UpdateInstaller {
                 return attempt()
             } catch (_: InterruptedDownload) {
                 currentCoroutineContext().ensureActive()
+                onRetry()
                 waiting()
                 delay(backoff)
                 backoff = (backoff * 2).coerceAtMost(60_000L)
@@ -163,7 +174,7 @@ internal object UpdateInstaller {
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
 
-    internal suspend fun fetch(dir: File, info: ReleaseInfo, open: () -> HttpURLConnection,
+    internal suspend fun fetch(dir: File, info: ReleaseInfo, opens: List<() -> HttpURLConnection>,
                                matches: (File) -> Boolean, waiting: suspend (Int) -> Unit = {},
                                progress: suspend (Int) -> Unit): File {
         val apk = File(dir, "HyperCar-${info.version}.apk")
@@ -180,7 +191,13 @@ internal object UpdateInstaller {
             // Only retries within this job share a file. A cancelled read may still be blocked.
             if (info.apkSize !in 1L..MAX_APK_BYTES) throw InvalidApk()
             var validator: String? = null
-            retryNetwork(waiting = { waiting((partial.length() * 100 / info.apkSize).toInt()) }) {
+            // 每个失败轮次换下一个源（镜像 → 直连），断点续传靠 Range + If-Range。
+            var source = 0
+            retryNetwork(
+                waiting = { waiting((partial.length() * 100 / info.apkSize).toInt()) },
+                onRetry = { if (opens.size > 1) source = (source + 1) % opens.size },
+            ) {
+                val open = opens[source]
                 val length = partial.length()
                 val offset = if (length in 1 until info.apkSize && (validator != null || info.sha256 != null))
                     length else 0L

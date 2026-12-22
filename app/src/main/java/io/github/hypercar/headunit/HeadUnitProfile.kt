@@ -441,7 +441,7 @@ object HeadUnitProfiles {
         dropProfilesBeforeIap2 = false,
         requireAirplayActivation = true,
         fallbackAirplayPorts = listOf(7000),
-        pairingHint = "先完成手机蓝牙配对并在 HyperCar 启动连接，再从车机的 Apple CarPlay 或 Mirror Screen 中选择这台手机。",
+        pairingHint = "先完成手机蓝牙配对并在 HelloCar 启动连接，再从车机的 Apple CarPlay 或 Mirror Screen 中选择这台手机。",
     )
 
     val CITROEN_VISTEON = HeadUnitProfile(
@@ -453,7 +453,7 @@ object HeadUnitProfiles {
             aliases = listOf("Citroen", "CITROEN_CAR", "Visteon Electronics India"),
         ),
         notes = "适用于 Visteon Crony 1.2。由车机发起蓝牙连接，iAP2 v1 先认证再识别。",
-        pairingHint = "完成蓝牙配对，在 HyperCar 启动连接后，从车机的 Apple CarPlay 菜单选择这台手机。",
+        pairingHint = "完成蓝牙配对，在 HelloCar 启动连接后，从车机的 Apple CarPlay 菜单选择这台手机。",
     ).connectionPolicy()
 
     /** MB_D-PP reference policy replaces the unsuccessful MB_E-P-4 experiment; keep the saved ID. */
@@ -508,7 +508,7 @@ object HeadUnitProfiles {
         allowOutboundIap2 = false,
         requireAirplayActivation = true,
         fallbackAirplayPorts = listOf(7000),
-        pairingHint = "在 HyperCar 启动连接，再在车机选择 Apple CarPlay 并确认手机的热点连接提示。",
+        pairingHint = "在 HelloCar 启动连接，再在车机选择 Apple CarPlay 并确认手机的热点连接提示。",
         listing = HeadUnitListing(
             brandId = "lincoln", brandName = "林肯 Lincoln", platformName = "延锋伟世通 SYNC4",
             vehicleModels = listOf("航海家"), aliases = listOf("Nautilus", "Yanfeng Visteon", "SYNC 4"),
@@ -547,7 +547,7 @@ object HeadUnitProfiles {
         useScreenResourceLifecycle = true,
         fallbackAirplayPorts = listOf(7000),
         touchDisplay = null,
-        pairingHint = "先完成系统蓝牙配对并在「目标车机」选定该车机，再在 HyperCar 启动连接；首次请在车机添加设备界面确认配对。",
+        pairingHint = "先完成系统蓝牙配对并在「目标车机」选定该车机，再在 HelloCar 启动连接；首次请在车机添加设备界面确认配对。",
         listing = HeadUnitListing(
             brandId = "hyundai", brandName = "现代 Hyundai", platformName = "ccNC",
             vehicleModels = listOf("IONIQ 5 N"), aliases = listOf("Ioniq5 N", "Mobis", "Hyundai Mobis", "NE1KNAS"),
@@ -564,7 +564,7 @@ object HeadUnitProfiles {
         allowOutboundIap2 = true,
         requireAirplayActivation = true,
         touchDisplay = "1280x720",
-        pairingHint = "在 HyperCar 启动连接，再在凯迪拉克车机的移动设备菜单中选择连接新设备。",
+        pairingHint = "在 HelloCar 启动连接，再在凯迪拉克车机的移动设备菜单中选择连接新设备。",
         listing = HeadUnitListing(
             brandId = "cadillac", brandName = "凯迪拉克 Cadillac", platformName = "GM / Cinemo",
             vehicleModels = listOf("CT4"), aliases = listOf("myCadillac", "E2LB"),
@@ -592,10 +592,10 @@ object HeadUnitProfiles {
         ),
     )
 
-    /** 内置档案（出厂就有的，断网也一定在）。宝马排第一：它是默认档案。 */
+    /** 内置档案（出厂就有的，断网也一定在）。凯迪拉克排第一：它是默认档案。 */
     val builtin: List<HeadUnitProfile> =
-        listOf(BMW_ID85, BMW_ID6, BMW_ID9, GENERIC, WIRELESS_BOX, MOTORCYCLE, WINPLAY, AUDI_MIB3, AUDI_HCP3, VOLKSWAGEN,
-            CITROEN, CITROEN_VISTEON, MERCEDES_MBUX, TOYOTA_WILDLANDER, LINCOLN, HONDA_HFT1, HYUNDAI_CCNC, GM_CADILLAC, LANTONDA_T113)
+        listOf(GM_CADILLAC, BMW_ID85, BMW_ID6, BMW_ID9, GENERIC, WIRELESS_BOX, MOTORCYCLE, WINPLAY, AUDI_MIB3, AUDI_HCP3, VOLKSWAGEN,
+            CITROEN, CITROEN_VISTEON, MERCEDES_MBUX, TOYOTA_WILDLANDER, LINCOLN, HONDA_HFT1, HYUNDAI_CCNC, LANTONDA_T113)
 
     /**
      * 全部可用档案 = 内置 + 远程（GitHub 下发的 `profiles/headunits.json`）。
@@ -609,11 +609,11 @@ object HeadUnitProfiles {
     internal fun catalog(): RemoteProfiles.Catalog = RemoteProfiles.mergeCatalog(builtin, RemoteProfiles.cached())
 
     internal fun selection(): RemoteProfiles.Selection =
-        catalog().select(SettingsStore.headUnitProfileId.ifBlank { BMW_ID85.id })
+        catalog().select(SettingsStore.headUnitProfileId.ifBlank { GM_CADILLAC.id })
 
-    /** 按 id 取档案；未知/空值回落到宝马（默认车型）。 */
+    /** 按 id 取档案；未知/空值回落到凯迪拉克（默认车型）。 */
     fun byId(id: String?): HeadUnitProfile =
-        all.firstOrNull { it.id == id } ?: BMW_ID85
+        all.firstOrNull { it.id == id } ?: GM_CADILLAC
 
     /** 当前设置里选中的档案。 */
     fun current(): HeadUnitProfile = byId(SettingsStore.headUnitProfileId)

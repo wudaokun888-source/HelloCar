@@ -7,101 +7,100 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
 /**
- * 字体规范：
- * - 标题：系统无衬线，大字重 + 正 letterSpacing（科技、克制）。
- * - 大数字 / 等宽场景（fps、时长、码率、日志）：[FontFamily.Monospace]，数字不跳动。
+ * HelloCar 字体规范
+ * - 标题层级：系统无衬线，收紧字距、字重靠 SemiBold，视觉更「产品化」而非「仪表盘」。
+ * - 数字 / 日志：保留等宽，避免 fps、码率、时长跳动。
  */
 val HyperCarTypography = Typography(
     displayLarge = TextStyle(
-        fontFamily = FontFamily.Monospace,
-        fontSize = 52.sp,
-        fontWeight = FontWeight.Bold,
-        lineHeight = 58.sp,
-        letterSpacing = (-0.5).sp,
+        fontSize = 46.sp,
+        fontWeight = FontWeight.SemiBold,
+        lineHeight = 52.sp,
+        letterSpacing = (-1.0).sp,
     ),
     displayMedium = TextStyle(
-        fontFamily = FontFamily.Monospace,
-        fontSize = 40.sp,
-        fontWeight = FontWeight.Bold,
-        lineHeight = 46.sp,
+        fontSize = 36.sp,
+        fontWeight = FontWeight.SemiBold,
+        lineHeight = 42.sp,
+        letterSpacing = (-0.8).sp,
     ),
     displaySmall = TextStyle(
-        fontFamily = FontFamily.Monospace,
-        fontSize = 32.sp,
-        fontWeight = FontWeight.Bold,
-        lineHeight = 38.sp,
+        fontSize = 29.sp,
+        fontWeight = FontWeight.SemiBold,
+        lineHeight = 36.sp,
+        letterSpacing = (-0.5).sp,
     ),
     headlineLarge = TextStyle(
-        fontSize = 28.sp,
-        fontWeight = FontWeight.Bold,
-        lineHeight = 36.sp,
-        letterSpacing = 0.2.sp,
+        fontSize = 26.sp,
+        fontWeight = FontWeight.SemiBold,
+        lineHeight = 34.sp,
+        letterSpacing = (-0.2).sp,
     ),
     headlineMedium = TextStyle(
-        fontSize = 24.sp,
+        fontSize = 22.sp,
         fontWeight = FontWeight.SemiBold,
-        lineHeight = 32.sp,
-        letterSpacing = 0.2.sp,
+        lineHeight = 29.sp,
+        letterSpacing = (-0.1).sp,
     ),
     headlineSmall = TextStyle(
-        fontSize = 20.sp,
+        fontSize = 19.sp,
         fontWeight = FontWeight.SemiBold,
-        lineHeight = 28.sp,
-        letterSpacing = 0.3.sp,
+        lineHeight = 26.sp,
+        letterSpacing = 0.sp,
     ),
     titleLarge = TextStyle(
-        fontSize = 22.sp,
-        fontWeight = FontWeight.Bold,
-        lineHeight = 30.sp,
-        letterSpacing = 0.4.sp,
+        fontSize = 20.sp,
+        fontWeight = FontWeight.SemiBold,
+        lineHeight = 27.sp,
+        letterSpacing = 0.sp,
     ),
     titleMedium = TextStyle(
         fontSize = 16.sp,
-        fontWeight = FontWeight.SemiBold,
+        fontWeight = FontWeight.Medium,
         lineHeight = 22.sp,
-        letterSpacing = 0.3.sp,
+        letterSpacing = 0.1.sp,
     ),
     titleSmall = TextStyle(
         fontSize = 14.sp,
         fontWeight = FontWeight.Medium,
         lineHeight = 20.sp,
-        letterSpacing = 0.2.sp,
+        letterSpacing = 0.1.sp,
     ),
     bodyLarge = TextStyle(
         fontSize = 15.sp,
         fontWeight = FontWeight.Normal,
-        lineHeight = 22.sp,
-        letterSpacing = 0.1.sp,
+        lineHeight = 23.sp,
+        letterSpacing = 0.sp,
     ),
     bodyMedium = TextStyle(
         fontSize = 13.sp,
         fontWeight = FontWeight.Normal,
-        lineHeight = 19.sp,
-        letterSpacing = 0.1.sp,
+        lineHeight = 20.sp,
+        letterSpacing = 0.sp,
     ),
     bodySmall = TextStyle(
         fontSize = 12.sp,
         fontWeight = FontWeight.Normal,
-        lineHeight = 16.sp,
+        lineHeight = 17.sp,
         letterSpacing = 0.1.sp,
     ),
     labelLarge = TextStyle(
-        fontSize = 15.sp,
-        fontWeight = FontWeight.SemiBold,
-        lineHeight = 20.sp,
-        letterSpacing = 0.8.sp,
+        fontSize = 14.sp,
+        fontWeight = FontWeight.Medium,
+        lineHeight = 19.sp,
+        letterSpacing = 0.1.sp,
     ),
     labelMedium = TextStyle(
         fontSize = 12.sp,
         fontWeight = FontWeight.Medium,
         lineHeight = 16.sp,
-        letterSpacing = 0.6.sp,
+        letterSpacing = 0.2.sp,
     ),
     labelSmall = TextStyle(
         fontSize = 11.sp,
         fontWeight = FontWeight.Medium,
         lineHeight = 15.sp,
-        letterSpacing = 0.4.sp,
+        letterSpacing = 0.2.sp,
     ),
 )
 
@@ -111,16 +110,16 @@ val MonoMetric = TextStyle(
     fontSize = 13.sp,
     fontWeight = FontWeight.Medium,
     lineHeight = 18.sp,
-    letterSpacing = 0.2.sp,
+    letterSpacing = 0.sp,
 )
 
 /** 英雄卡里的等宽时长（mm:ss）。 */
 val MonoDuration = TextStyle(
     fontFamily = FontFamily.Monospace,
     fontSize = 18.sp,
-    fontWeight = FontWeight.Bold,
+    fontWeight = FontWeight.SemiBold,
     lineHeight = 24.sp,
-    letterSpacing = 0.6.sp,
+    letterSpacing = 0.2.sp,
 )
 
 /** 日志行（诊断页 / 首页预览）。 */

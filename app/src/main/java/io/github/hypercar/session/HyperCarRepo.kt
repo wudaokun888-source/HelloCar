@@ -894,7 +894,7 @@ object HyperCarRepo {
             // 带回环形缓冲（放在启动标记之前，顺序才读得懂），崩溃前现场仍可导出。
             restoreDiskLogTail()
             installCrashHandler()
-            appendDiskLog("===== HyperCar 启动 =====")
+            appendDiskLog("===== HelloCar 启动 =====")
             // 环境自述：设备/系统/SDK/App 版本一次写进日志（导出时也会再写一份到文件头）。
             // 排查第一件事就是「哪台机、什么系统、哪个版本」，缺了它只能靠猜。
             log("ENV: ${DeviceInfo.fullSummary(app)}")

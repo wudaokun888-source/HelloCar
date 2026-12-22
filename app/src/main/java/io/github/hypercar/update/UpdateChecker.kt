@@ -32,6 +32,8 @@ data class ReleaseInfo(
     val apkSize: Long,
     val publishedAt: String,
     val sha256: String? = null,
+    /** 加速前缀（按顺序尝试）；只对 GitHub release 直链生效。 */
+    val apkMirrors: List<String> = emptyList(),
 ) {
     // CI puts one commit subject per bullet before the comparison and APK sections.
     internal fun updateTitles(): List<String> {
@@ -101,7 +103,7 @@ internal class UpdateChecks {
 
 object UpdateCenter {
 
-    private const val API = "https://api.github.com/repos/fw867/hypercar/releases/latest"
+    private const val API = "https://api.github.com/repos/wudaokun-rgb/hellocar/releases/latest"
     private const val PREFS = "hypercar_update"
     private const val KEY_LAST_CHECK = "last_auto_check_at"
     private const val KEY_DISMISSED = "dismissed_tag"
@@ -197,7 +199,7 @@ object UpdateCenter {
             requestMethod = "GET"
             setRequestProperty("Accept", "application/vnd.github+json")
             // GitHub 要求带 User-Agent，否则 403
-            setRequestProperty("User-Agent", "HyperCar/${BuildConfig.VERSION_NAME}")
+            setRequestProperty("User-Agent", "HelloCar/${BuildConfig.VERSION_NAME}")
         }
         try {
             val code = conn.responseCode
@@ -217,29 +219,40 @@ object UpdateCenter {
     internal fun parseRelease(json: JSONObject): ReleaseInfo? {
         val tag = json.optString("tag_name")
         val expected = releaseAsset(tag, 0, null) ?: return null
-        val apk = json.optJSONArray("assets")?.let { assets ->
-            (0 until assets.length()).asSequence().mapNotNull(assets::optJSONObject)
-                .firstOrNull { it.optString("name") == expected.apkUrl?.substringAfterLast('/') &&
-                    it.optString("browser_download_url") == expected.apkUrl }
-        }
+        val all = json.optJSONArray("assets")?.let { assets ->
+            (0 until assets.length()).asSequence().mapNotNull(assets::optJSONObject).toList()
+        }.orEmpty()
+        val wanted = expected.apkUrl?.substringAfterLast('/')
+        // 优先同名资产；名字被改过（HelloCar / HyperCar 前缀差异）时退回任意 .apk 附件。
+        val apk = all.firstOrNull { it.optString("name") == wanted }
+            ?: all.firstOrNull { it.optString("name").endsWith(".apk", ignoreCase = true) }
+        val url = apk?.optString("browser_download_url")?.takeIf { it.isNotBlank() }
         return expected.copy(notes = json.optString("body").trim(), publishedAt = json.optString("published_at"),
-            apkUrl = apk?.let { expected.apkUrl }, apkSize = apk?.optLong("size") ?: 0L,
+            apkUrl = url, apkSize = apk?.optLong("size") ?: 0L, apkMirrors = mirrorsFor(url),
             sha256 = apk?.optString("digest")?.takeIf { it.isNotBlank() && it != "null" }?.removePrefix("sha256:"))
     }
 
     internal fun releaseAsset(tag: String, size: Long, hash: String?): ReleaseInfo? {
         if (!tag.matches(Regex("""[vV]?\d+(\.\d+){1,4}"""))) return null
         val version = tag.trimStart('v', 'V')
-        val base = "https://github.com/fw867/hypercar/releases"
-        val name = "HyperCar-$version-release.apk"
+        val base = "https://github.com/wudaokun-rgb/hellocar/releases"
+        val name = "HelloCar-$version-release.apk"
         val url = "$base/download/$tag/$name"
-        return ReleaseInfo(tag, version, "", "$base/tag/$tag", url, size, "", hash)
+        return ReleaseInfo(tag, version, "", "$base/tag/$tag", url, size, "", hash, mirrorsFor(url))
     }
 
     /**
      * 版本比较：按 `.` 拆段做数值比较，缺失段按 0 处理（`0.1.0` < `0.1.0.42`）。
      * 非数字后缀（如 `-beta`）忽略，只比较数字段。
      */
+    // GitHub 直连在国内经常只有 200–300 KB/s；这些前缀代理是可替换的加速入口，
+    // 下载后仍要过 SHA-256 + 签名 + 版本三重校验，镜像无法篡改内容。
+    private val MIRRORS = listOf("https://gh-proxy.com/", "https://ghfast.top/")
+
+    internal fun mirrorsFor(url: String?): List<String> =
+        if (url == null || !url.startsWith("https://github.com/")) emptyList()
+        else MIRRORS.map { it + url }
+
     fun isNewer(latest: String, current: String): Boolean {
         fun segments(v: String) = v.split('.', '-', '+')
             .mapNotNull { it.takeWhile(Char::isDigit).toIntOrNull() }

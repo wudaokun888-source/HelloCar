@@ -6,7 +6,13 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 
-/** Semantic colors scoped to this composition, including dialogs and inactive tabs. */
+/**
+ * HelloCar 设计语言 —— AppPalette
+ *
+ * 「石墨 · 靛蓝」体系：中性石墨底色承载内容，靛蓝只用于主操作与焦点，
+ * 青瓷绿作为第二强调（连接成功、在线态），状态色统一采用低饱和的 UI 语义色。
+ * 所有组件只读这里，改一处即整体换肤。
+ */
 @Immutable
 data class AppPalette(
     val dark: Boolean,
@@ -26,23 +32,47 @@ data class AppPalette(
     val scrim: Color,
 )
 
+/** 深色：近黑石墨底 + 高亮靛蓝，长时间车机副屏观看不刺眼。 */
 val DarkAppPalette = AppPalette(
-    true, Color(0xFF05070C), Color(0xB3101826), Color(0xFF1E2A3A),
-    Color(0xFF00E5FF), Color(0xFF7C4DFF), Color(0xFF00FFA3), Color(0xFFFFB300),
-    Color(0xFFFF5252), Color(0xFFE8F1F8), Color(0xFF7C8DA0), Color(0xFF02040A),
-    Color(0xFF0B1220), Color(0xF2080D16), Color(0xB303060B),
+    dark = true,
+    background = Color(0xFF0B0C0F),
+    panel = Color(0xE616181D),
+    outline = Color(0xFF2A2E37),
+    accent = Color(0xFF6D8CFF),
+    secondary = Color(0xFF35D3BE),
+    success = Color(0xFF34D399),
+    warning = Color(0xFFFBBF24),
+    error = Color(0xFFF87171),
+    text = Color(0xFFF3F4F6),
+    secondaryText = Color(0xFF9AA3AF),
+    onAccent = Color(0xFF08090C),
+    inset = Color(0xFF12141A),
+    navigation = Color(0xF50E1015),
+    scrim = Color(0xB3000000),
 )
 
+/** 浅色：暖白纸感底 + 沉稳靛蓝，白天车内强光下对比度足够。 */
 val LightAppPalette = AppPalette(
-    false, Color(0xFFF3F4F7), Color.White, Color(0xFFDFE2E8),
-    Color(0xFF1265E8), Color(0xFF1265E8), Color(0xFF117854), Color(0xFF956000),
-    Color(0xFFC9343A), Color(0xFF1C1D22), Color(0xFF606571), Color.White,
-    Color(0xFFECEEF3), Color.White, Color(0x99000000),
+    dark = false,
+    background = Color(0xFFF6F7F9),
+    panel = Color(0xFFFFFFFF),
+    outline = Color(0xFFE4E7EC),
+    accent = Color(0xFF2F5BFF),
+    secondary = Color(0xFF0E9384),
+    success = Color(0xFF12805C),
+    warning = Color(0xFFB54708),
+    error = Color(0xFFB42318),
+    text = Color(0xFF0F1115),
+    secondaryText = Color(0xFF667085),
+    onAccent = Color(0xFFFFFFFF),
+    inset = Color(0xFFEFF1F5),
+    navigation = Color(0xF7FFFFFF),
+    scrim = Color(0x99000000),
 )
 
 val LocalAppPalette = staticCompositionLocalOf { DarkAppPalette }
 
-// Preserve the existing component API while resolving colors per composition.
+// 兼容既有组件的语义色读取口
 val DeepSpace: Color
     @Composable @ReadOnlyComposable get() = LocalAppPalette.current.background
 

@@ -1,4 +1,4 @@
-﻿package io.github.hypercar.settings
+package io.github.hypercar.settings
 
 import android.content.Context
 import android.content.SharedPreferences
@@ -46,7 +46,7 @@ object SettingsStore {
                 if (prefs == null) {
                     prefs = context.applicationContext.getSharedPreferences("hypercar_settings", Context.MODE_PRIVATE).also {
                         if (it.contains("carplus_call_audio")) {
-                            val profile = it.getString(KEY_HEAD_UNIT, null).orEmpty().ifBlank { "bmw_id85" }
+                            val profile = it.getString(KEY_HEAD_UNIT, null).orEmpty().ifBlank { "gm_cadillac" }
                             val key = io.github.hypercar.session.CarLifeSourcePolicy.carPlusCallKey(profile)
                             val migration = it.edit().remove("carplus_call_audio")
                             if (!it.contains(key)) migration.putBoolean(key, it.getBoolean("carplus_call_audio", true))
@@ -55,6 +55,14 @@ object SettingsStore {
                         // Retired Wi-Fi experiments must not survive an upgrade as saved opt-ins.
                         if (it.contains("proactive_wifi_reconnect") || it.contains("proactive_wifi_session")) {
                             it.edit().remove("proactive_wifi_reconnect").remove("proactive_wifi_session").apply()
+                        }                        // 默认车机档案由宝马改为凯迪拉克：老安装里从未手动选过档案的，跟随新默认切换一次。
+                        if (!it.getBoolean("default_profile_cadillac_migrated", false)) {
+                            val current = it.getString(KEY_HEAD_UNIT, null)
+                            val edit = it.edit().putBoolean("default_profile_cadillac_migrated", true)
+                            if (current == null || current.isBlank() || current == "bmw_id85") {
+                                edit.putString(KEY_HEAD_UNIT, "gm_cadillac")
+                            }
+                            edit.apply()
                         }
                     }
                 }
@@ -177,9 +185,9 @@ object SettingsStore {
         get() = p().getBoolean("screen_resource_lifecycle", false)
         set(v) = p().edit().putBoolean("screen_resource_lifecycle", v).apply()
 
-    /** 选中的车机档案 id（见 `headunit/HeadUnitProfile.kt`）；默认宝马 iD8.5。 */
+    /** 选中的车机档案 id（见 `headunit/HeadUnitProfile.kt`）；默认凯迪拉克。 */
     var headUnitProfileId: String
-        get() = p().getString(KEY_HEAD_UNIT, "bmw_id85") ?: "bmw_id85"
+        get() = p().getString(KEY_HEAD_UNIT, "gm_cadillac") ?: "gm_cadillac"
         set(v) = p().edit().putString(KEY_HEAD_UNIT, v).apply()
 
     var hcp3Trial: Hcp3Trial
@@ -481,6 +489,15 @@ object SettingsStore {
         get() = p().getBoolean("car_ringtone", true)
         set(value) = p().edit().putBoolean("car_ringtone", value).apply()
 
+    private const val KEY_BITRATE_PRESET = "video_bitrate_preset"
+
+    /**
+     * 码率档位：0 标准（现状 0.2 bpp / 8 Mbps 封顶）、1 高清（0.35 bpp / 16 Mbps）、
+     * 2 极致（0.5 bpp / 24 Mbps）。清晰度主要由码率决定，无线链路撑不住时画面会掉帧。
+     */
+    var videoBitratePreset: Int
+        get() = p().getInt(KEY_BITRATE_PRESET, 0)
+        set(v) = p().edit().putInt(KEY_BITRATE_PRESET, v.coerceIn(0, 2)).apply()
     var shortVideoKeys: Boolean
         get() = p().getBoolean("short_video_keys", false)
         set(value) = p().edit().putBoolean("short_video_keys", value).apply()

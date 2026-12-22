@@ -16,7 +16,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
@@ -47,30 +46,45 @@ data class GlassSpecs(
     /** 描边宽度。 */
     val strokeWidth: Dp = 1.dp,
     /** 圆角。 */
-    val cornerRadius: Dp = 20.dp,
+    val cornerRadius: Dp = 24.dp,
     /** 辉光颜色（可选发光）。 */
     val glowColor: Color,
     /** 遮罩色（弹窗）。 */
     val scrimColor: Color,
 )
 
+/**
+ * 渐变策略：低饱和、单向斜切，强调色只占一头，
+ * 另一端收敛到中性色，避免「电竞味」的霓虹对撞。
+ */
 private fun gradientsFor(p: AppPalette) = GradientSpecs(
-    accent = Brush.horizontalGradient(listOf(p.accent, p.accent.copy(alpha = 0.80f))),
-    heroIdle = Brush.linearGradient(listOf(p.accent, p.secondary)),
-    heroNegotiating = Brush.linearGradient(listOf(p.secondary, p.accent)),
-    heroConnected = Brush.linearGradient(listOf(p.success, p.accent)),
-    heroFailed = Brush.linearGradient(listOf(p.error, p.warning)),
-    screenBase = Brush.verticalGradient(if (p.dark)
-        listOf(Color(0xFF080C14), p.background, Color(0xFF04060A))
-        else listOf(p.background, p.background)),
+    accent = Brush.verticalGradient(
+        listOf(p.accent, p.accent.copy(alpha = 0.86f)),
+    ),
+    heroIdle = Brush.linearGradient(
+        listOf(p.inset, p.panel.copy(alpha = if (p.dark) 0.92f else 1f)),
+    ),
+    heroNegotiating = Brush.linearGradient(
+        listOf(p.accent.copy(alpha = 0.92f), p.accent.copy(alpha = 0.62f)),
+    ),
+    heroConnected = Brush.linearGradient(
+        listOf(p.success, p.secondary.copy(alpha = 0.88f)),
+    ),
+    heroFailed = Brush.linearGradient(
+        listOf(p.error, p.error.copy(alpha = 0.72f)),
+    ),
+    screenBase = Brush.verticalGradient(
+        if (p.dark) listOf(Color(0xFF0D0F13), p.background, Color(0xFF07080A))
+        else listOf(Color(0xFFFAFBFC), p.background, Color(0xFFEFF1F5)),
+    ),
 )
 
 private fun glassFor(p: AppPalette) = GlassSpecs(
-    panelTint = if (p.dark) Color(0xAD101827) else Color(0xAFFFFFFF),
-    strokeColor = p.accent.copy(alpha = if (p.dark) 0.24f else 0.18f),
+    panelTint = if (p.dark) Color(0xB316181D) else Color(0xE6FFFFFF),
+    strokeColor = p.outline.copy(alpha = if (p.dark) 0.9f else 1f),
     glowColor = p.accent,
     scrimColor = p.scrim,
-    cornerRadius = if (p.dark) 20.dp else 24.dp,
+    cornerRadius = if (p.dark) 24.dp else 22.dp,
 )
 
 val LocalGradients = staticCompositionLocalOf { gradientsFor(DarkAppPalette) }
@@ -89,11 +103,11 @@ fun HyperCarTheme(
     val colorScheme = base.copy(
         primary = p.accent,
         onPrimary = p.onAccent,
-        primaryContainer = p.accent.copy(alpha = if (dark) 0.16f else 0.10f),
+        primaryContainer = p.accent.copy(alpha = if (dark) 0.18f else 0.10f),
         onPrimaryContainer = p.accent,
         secondary = p.secondary,
         onSecondary = p.onAccent,
-        secondaryContainer = p.secondary.copy(alpha = if (dark) 0.22f else 0.10f),
+        secondaryContainer = p.secondary.copy(alpha = if (dark) 0.20f else 0.10f),
         onSecondaryContainer = p.secondary,
         tertiary = p.success,
         onTertiary = p.onAccent,
@@ -112,15 +126,15 @@ fun HyperCarTheme(
         surfaceTint = p.accent,
         inverseSurface = p.text,
         inverseOnSurface = p.background,
-        inversePrimary = if (dark) Color(0xFF006B7D) else Color(0xFFB0CCFF),
+        inversePrimary = if (dark) Color(0xFF3E56C9) else Color(0xFFB9C6FF),
         outline = p.outline,
-        outlineVariant = if (dark) Color(0xFF16202E) else p.outline,
+        outlineVariant = if (dark) Color(0xFF1C2028) else p.outline,
         scrim = Color.Black,
-        surfaceContainerLowest = if (dark) Color(0xFF04060A) else Color.White,
-        surfaceContainerLow = if (dark) Color(0xFF080D15) else Color(0xFFF8F9FC),
-        surfaceContainer = if (dark) Color(0xFF0B111C) else Color(0xFFF1F3F8),
-        surfaceContainerHigh = if (dark) Color(0xFF101826) else Color(0xFFEBEEF4),
-        surfaceContainerHighest = if (dark) Color(0xFF16202F) else Color(0xFFE4E8F0),
+        surfaceContainerLowest = if (dark) Color(0xFF08090C) else Color.White,
+        surfaceContainerLow = if (dark) Color(0xFF0F1116) else Color(0xFFF8F9FB),
+        surfaceContainer = if (dark) Color(0xFF14161B) else Color(0xFFF1F3F7),
+        surfaceContainerHigh = if (dark) Color(0xFF1A1D24) else Color(0xFFEAEDF2),
+        surfaceContainerHighest = if (dark) Color(0xFF21252D) else Color(0xFFE3E7EE),
     )
     CompositionLocalProvider(
         LocalAppPalette provides p,
@@ -131,19 +145,30 @@ fun HyperCarTheme(
     }
 }
 
+/**
+ * 背景：一层中性渐变 + 两团极低透明度色雾（靛蓝、青瓷），
+ * 让纯色底有纵深但不抢内容。
+ */
 @Composable
 fun HyperCarBackground(modifier: Modifier = Modifier) {
     val base = LocalGradients.current.screenBase
     val p = LocalAppPalette.current
     Canvas(modifier = modifier.fillMaxSize()) {
         drawRect(base)
-        if (p.dark) {
-            drawRect(Brush.radialGradient(
-                listOf(p.accent.copy(alpha = 0.10f), Color.Transparent),
-                center = Offset(size.width * 0.92f, -size.height * 0.05f), radius = size.width * 0.85f))
-            drawRect(Brush.radialGradient(
-                listOf(p.secondary.copy(alpha = 0.13f), Color.Transparent),
-                center = Offset(-size.width * 0.10f, size.height * 1.05f), radius = size.width * 0.95f))
-        }
+        drawRect(
+            Brush.radialGradient(
+                listOf(p.accent.copy(alpha = if (p.dark) 0.08f else 0.045f), Color.Transparent),
+                center = Offset(size.width * 0.88f, -size.height * 0.04f),
+                radius = size.width * 0.92f,
+            ),
+        )
+        drawRect(
+            Brush.radialGradient(
+                listOf(p.secondary.copy(alpha = if (p.dark) 0.06f else 0.03f), Color.Transparent),
+                center = Offset(-size.width * 0.06f, size.height * 1.02f),
+                radius = size.width * 0.98f,
+            ),
+        )
     }
 }
+

@@ -484,7 +484,7 @@ private fun FirstConnectSteps(startup: StartupReadiness, pairingHint: String?, s
                 runCatching {
                     context.startActivity(android.content.Intent(
                         android.content.Intent.ACTION_VIEW,
-                        android.net.Uri.parse("https://github.com/fw867/hypercar/blob/main/docs/HEADUNIT-PROFILES.md"),
+                        android.net.Uri.parse("https://github.com/wudaokun-rgb/hellocar/blob/main/docs/HEADUNIT-PROFILES.md"),
                     ))
                 }
             },

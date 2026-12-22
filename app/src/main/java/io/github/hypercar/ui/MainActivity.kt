@@ -1,4 +1,4 @@
-﻿@file:Suppress("DEPRECATION")   // 平台 API / 旧图标名已废弃但当前无替代，统一在此抑制
+@file:Suppress("DEPRECATION")   // 平台 API / 旧图标名已废弃但当前无替代，统一在此抑制
 package io.github.hypercar.ui
 
 import androidx.compose.ui.platform.LocalConfiguration
@@ -106,6 +106,7 @@ import io.github.hypercar.ui.theme.DeepSpace
 import io.github.hypercar.ui.theme.ElectricCyan
 import io.github.hypercar.ui.theme.HyperCarBackground
 import io.github.hypercar.ui.theme.HyperCarTheme
+import io.github.hypercar.ui.theme.SurfaceInset
 import io.github.hypercar.ui.theme.MintGreen
 import io.github.hypercar.ui.components.GlassLighting
 import io.github.hypercar.ui.components.LiquidGlassNavBar
@@ -469,7 +470,8 @@ private fun MainContent(projectionHomeRequest: Int, onStart: () -> Unit, systemP
 }
 
 /**
- * 顶部窄条：连接态色点 + HyperCar 字标 + 车名缩写。
+ * 顶部品牌条：左侧 HelloCar 字标（强调色竖条 + 无衬线字标），
+ * 右侧胶囊状态标签（状态点 + 车名缩写或状态文案）。
  */
 @Composable
 private fun StatusStrip(link: LinkState, modifier: Modifier = Modifier) {
@@ -493,39 +495,47 @@ private fun StatusStrip(link: LinkState, modifier: Modifier = Modifier) {
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .background(DeepSpace.copy(alpha = 0.24f))
             .windowInsetsPadding(WindowInsets.statusBars)
-            .padding(horizontal = 20.dp, vertical = 10.dp),
+            .padding(horizontal = 20.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             modifier = Modifier
-                .size(8.dp)
-                .background(dotColor, CircleShape),
+                .size(width = 3.dp, height = 16.dp)
+                .background(ElectricCyan, CircleShape),
         )
-        Spacer(modifier = Modifier.width(10.dp))
+        Spacer(modifier = Modifier.width(9.dp))
         Text(
-            text = "HyperCar",
-            style = MaterialTheme.typography.titleSmall.copy(
-                letterSpacing = 2.sp,
-                fontFamily = FontFamily.Monospace,
-            ),
+            text = "HelloCar",
+            style = MaterialTheme.typography.titleMedium.copy(letterSpacing = 0.2.sp),
             color = TextPrimary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(2f),
-        )
-        Spacer(modifier = Modifier.width(8.dp))
-        Text(
-            text = carAbbreviation,
-            style = MaterialTheme.typography.labelSmall,
-            color = TextSecondary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.End,
             modifier = Modifier.weight(1f),
         )
+        Spacer(modifier = Modifier.width(8.dp))
+        Row(
+            modifier = Modifier
+                .background(SurfaceInset, CircleShape)
+                .padding(horizontal = 10.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(6.dp)
+                    .background(dotColor, CircleShape),
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = carAbbreviation,
+                style = MaterialTheme.typography.labelSmall,
+                color = TextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
+
 
 

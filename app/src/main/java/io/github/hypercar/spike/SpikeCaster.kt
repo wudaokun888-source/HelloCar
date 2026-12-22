@@ -32,7 +32,7 @@ class SpikeCaster(
     private val width: Int = 1920,
     private val height: Int = 720,
     private val fps: Int = 60,
-    private val bitrate: Int = 8_000_000,
+    val bitrate: Int = 8_000_000,
     private val tag: String = "S3",
     val preferredCodec: VideoCodec = VideoCodec.H264,
     val receiverRateLimited: Boolean = false,
@@ -179,7 +179,7 @@ class SpikeCaster(
     }
 
     private fun encoderStarted(): String =
-        "编码器启动：${width}x${height}@${fps} codec=$actualCodec encoder=${codec?.name} mode=$encoderMode"
+        "编码器启动：${width}x${height}@${fps} bitrate=${bitrate / 1000}kbps codec=$actualCodec encoder=${codec?.name} mode=$encoderMode"
 
     private fun startEncoderForCodec(selected: VideoCodec, support: HardwareVideoSupport? = null) {
         actualCodec = selected

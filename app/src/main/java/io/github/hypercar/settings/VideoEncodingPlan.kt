@@ -32,7 +32,24 @@ internal fun carWithProvisionalSourceMaxEdge(supportFor: (VideoEncodingPlan) -> 
 
 /** Encode the receiver viewport at native size, aligned for H.264 4:2:0. */
 data class VideoEncodingPlan(val width: Int, val height: Int, val fps: Int, val densityDpi: Int) {
-    val bitrate: Int get() = (width.toLong() * height * fps / 5).coerceIn(2_000_000L, 8_000_000L).toInt()
+    /**
+     * 码率按「每像素每帧比特数（bpp）」算，再按档位封顶。
+     * 0 标准：0.2 bpp / 8 Mbps（历史行为）；1 高清：0.35 bpp / 16 Mbps；2 极致：0.5 bpp / 24 Mbps。
+     * bpp 越大，动态画面（地图拖动、导航、视频）块效应越少。
+     */
+    val bitrate: Int
+        get() {
+            val preset = SettingsStore.videoBitratePreset
+            // bits per pixel per frame，用千分比避免浮点
+            val perMille = when (preset) { 1 -> 350; 2 -> 500; else -> 200 }
+            val cap = when (preset) {
+                1 -> 16_000_000L
+                2 -> 24_000_000L
+                else -> 8_000_000L
+            }
+            val raw = width.toLong() * height * fps * perMille / 1_000L
+            return raw.coerceIn(2_000_000L, cap).toInt()
+        }
 
     fun withReceiverMaxFps(limit: Int?): VideoEncodingPlan =
         if (limit != null && limit in 1 until fps) copy(fps = limit) else this
