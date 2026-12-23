@@ -637,11 +637,11 @@ object HeadUnitProfiles {
         ),
     )
 
-    /** 内置档案（出厂就有的，断网也一定在）。宝马排第一：它是默认档案。 */
+    /** 内置档案（出厂就有的，断网也一定在）。凯迪拉克排第一：它是默认档案。 */
     val builtin: List<HeadUnitProfile> =
-        listOf(BMW_ID85, BMW_ID6, BMW_ID9, GENERIC, WIRELESS_BOX, MOTORCYCLE, WINPLAY, AUDI_MIB3, AUDI_HCP3, VOLKSWAGEN,
-            CITROEN, CITROEN_VISTEON, MERCEDES_MBUX, TOYOTA_WILDLANDER, LINCOLN, LINCOLN_ZEPHYR_INBOUND, HONDA_HFT1,
-            HYUNDAI_CCNC, GM_CADILLAC, LANTONDA_T113)
+        listOf(GM_CADILLAC, BMW_ID85, BMW_ID6, BMW_ID9, GENERIC, WIRELESS_BOX, MOTORCYCLE, WINPLAY, AUDI_MIB3, AUDI_HCP3,
+            VOLKSWAGEN, CITROEN, CITROEN_VISTEON, MERCEDES_MBUX, TOYOTA_WILDLANDER, LINCOLN, LINCOLN_ZEPHYR_INBOUND,
+            HONDA_HFT1, HYUNDAI_CCNC, LANTONDA_T113)
 
     /**
      * 全部可用档案 = 内置 + 远程（GitHub 下发的 `profiles/headunits.json`）。
