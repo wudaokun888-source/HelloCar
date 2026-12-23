@@ -62,6 +62,17 @@ pub(crate) fn formats(info: &Value) -> impl Iterator<Item = Format> + '_ {
         })
 }
 
+pub(crate) fn capability_summary(info: &Value, audio: bool, calls: bool) -> String {
+    let candidates = formats(info).map(|f| {
+        let codec = match f.codec { Codec::Pcm => "PCM", Codec::Opus => "Opus", Codec::AacEld => "AAC-ELD" };
+        format!("{codec}/{}Hz/{}ch/spf={}/{:#x}", f.rate, f.channels, f.frames(), f.mask)
+    }).collect::<Vec<_>>();
+    let gate = if !audio { "audio_disabled" } else if !calls { "calls_disabled" }
+        else if candidates.is_empty() { "no_duplex_match" } else { "candidate" };
+    format!("CALL-AUDIO: type=100 role=telephony audio={audio} calls={calls} duplex=[{}] gate={gate} (capabilities only, not SETUP)",
+        candidates.join(","))
+}
+
 pub(crate) struct PreparedFormat {
     format: Format,
     eld: Option<CallAacEld>,
@@ -213,10 +224,14 @@ pub(crate) fn check_phone_endpoint(fd: RawFd) -> Result<(), String> {
 #[derive(Clone, Copy)]
 enum SetupFields { Extended(Option<u16>), Compact }
 
+fn declared_latency(format: Format, info: &Value) -> Option<i64> {
+    crate::airplay::output_audio_latency_ms(info, TYPE, TELEPHONY,
+        [format.rate.into(), 16, format.channels as i64, format.compression()], true)
+}
+
 fn setup(format: Format, id: i64, data: u16, shape: SetupFields, info: &Value) -> Vec<u8> {
     let compression = format.compression();
-    let latency = crate::airplay::output_audio_latency_ms(info, TYPE, TELEPHONY,
-        [format.rate.into(), 16, format.channels as i64, compression], true);
+    let latency = declared_latency(format, info);
     let mut fields = vec![
         ("type", Value::int(TYPE)), ("audioType", Value::str(TELEPHONY)),
         ("audioFormat", Value::int(format.mask)), ("streamConnectionID", Value::int(id)),
@@ -300,7 +315,7 @@ pub(crate) async fn run(session: &Session, phone_rate: u32, mut local: UnixStrea
     let mut setup_fields = SetupFields::Extended(rtcp.as_ref().map(|(_, port)| *port));
     let mut tried_compact = false;
     let early_phone = session.params.head_unit_profile == "bmw_id6";
-    let (id, data, receiver_control_port, compat) = loop {
+    let (id, data, receiver_control_port, compat, suggest_mute) = loop {
         let format = selected.format;
         tokio::select! { biased; _ = &mut stop => return Ok(()), _ = std::future::ready(()) => {} }
         if !valid(&ownership.borrow()) {
@@ -367,8 +382,8 @@ pub(crate) async fn run(session: &Session, phone_rate: u32, mut local: UnixStrea
         }
         let row = selected?;
         let (data, sync) = accept(format, id, row)?;
-        let compat = crate::call_mute::eligible(mute_compat, confirmed, sync, row.get("controlPort").is_some());
-        break (id, data, sync, compat);
+        let eligible = crate::call_mute::eligible(true, confirmed, sync, row.get("controlPort").is_some());
+        break (id, data, sync, mute_compat && eligible, !mute_compat && eligible);
     };
     drop(candidates);
     let PreparedFormat { format, eld } = selected;
@@ -458,8 +473,8 @@ pub(crate) async fn run(session: &Session, phone_rate: u32, mut local: UnixStrea
         }
     };
     *outcome = OfferResult::SameRate;
-    crate::emit_log(&format!("CALL-AUDIO: telephony SETUP ready token={token} offer={offer} stream={id} type={TYPE} phoneRate={phone_rate} rate={} channels={} codec={:?}",
-        format.rate, format.channels, format.codec));
+    crate::emit_log(&format!("CALL-AUDIO: telephony SETUP ready token={token} offer={offer} stream={id} type={TYPE} phoneRate={phone_rate} rate={} channels={} codec={:?} declaredLatencyMs={:?} controlPort={receiver_control_port:?} muteCompat={compat}",
+        format.rate, format.channels, format.codec, declared_latency(format, &session.info)));
     let uplink_ownership = ownership.clone();
     let phone_fd = local.as_raw_fd();
     let (mut downlink, uplink) = local.split();
@@ -467,19 +482,16 @@ pub(crate) async fn run(session: &Session, phone_rate: u32, mut local: UnixStrea
     let speaker_receipt = Mutex::new(CallSpeakerReceipt::default());
     let expect_reports = report_socket.is_some();
     let compat = compat.then(|| {
-        let state = std::sync::Arc::new(Mutex::new(crate::call_mute::CallMute::new(id, format.rate)));
+        let state = std::sync::Arc::new(Mutex::new(crate::call_mute::CallMute::new(id, format.rate, format.mask)));
         session.control.call_mute.bind(&state);
         state
     });
-    let mut downlink_reads = 1_u64;
-    let mut downlink_nonzero_reads = u64::from(initial_pcm.iter().any(|byte| *byte != 0));
+    let mut pcm = DownlinkPcm::new(phone_rate, initial_pcm);
+    let mut max_late_ms = 0;
     let down = async {
         let mut first_rtp_sent = Some(first_rtp_sent);
-        let phone_frames = (format.frames() * phone_rate as usize).div_ceil(format.rate as usize);
-        let mut pcm = vec![0; phone_frames * 2];
-        let mut samples = VecDeque::new();
-        let mut resampler = MonoResampler::default();
-        resampler.push(&initial_pcm, phone_rate, format.rate, &mut samples);
+        let mut scratch = vec![0; 16 * 1024];
+        let mut last_drop_log = None;
         let mut sync = std::time::Instant::now() - Duration::from_secs(1);
         let period = Duration::from_secs_f64(format.frames() as f64 / f64::from(format.rate));
         let mut eld_clock = EldClock::new(format);
@@ -487,23 +499,28 @@ pub(crate) async fn run(session: &Session, phone_rate: u32, mut local: UnixStrea
         crate::emit_log("CALL-AUDIO: phone downlink PCM received");
         let mut last_sender_report = None;
         loop {
-            check_phone_endpoint(phone_fd)?;
-            while samples.len() < format.frames() {
-                tokio::time::timeout(Duration::from_secs(2), downlink.read_exact(&mut pcm)).await
-                    .map_err(|_| "phone downlink PCM stalled")?.map_err(|error| match error.kind() {
-                        std::io::ErrorKind::UnexpectedEof => "phone downlink PCM endpoint closed".into(),
-                        _ => format!("phone downlink PCM read failed: {error}"),
-                    })?;
-                downlink_reads += 1;
-                downlink_nonzero_reads += u64::from(pcm.iter().any(|byte| *byte != 0));
-                resampler.push(&pcm, phone_rate, format.rate, &mut samples);
+            if tokio::time::Instant::now() < next_packet {
+                tokio::time::sleep_until(next_packet).await;
             }
+            let before = pcm.skipped;
+            tokio::time::timeout(Duration::from_secs(2), pcm.fill(&mut downlink, &mut scratch, format)).await
+                .map_err(|_| "phone downlink PCM stalled")?
+                .map_err(|error| format!("phone downlink PCM read failed: {error}"))?;
+            // Pacing or capture can yield to a hangup with unread PCM. Check
+            // before encoding as well as at the actual UDP write in AudioOut.
+            check_phone_endpoint(phone_fd)?;
             let now = tokio::time::Instant::now();
-            if now >= next_packet + period { next_packet = now; }
-            tokio::time::sleep_until(next_packet).await;
+            let late = now.saturating_duration_since(next_packet);
+            max_late_ms = max_late_ms.max(late.as_millis());
+            if late >= period { next_packet = now; }
             next_packet += period;
+            if pcm.skipped != before && last_drop_log.is_none_or(|at: tokio::time::Instant| now - at >= Duration::from_secs(5)) {
+                last_drop_log = Some(now);
+                trace.log(format_args!("phase=telephony_catchup stream={id} skippedMs={} peakQueueMs={} lateMs={}",
+                    pcm.ms(pcm.skipped - before), pcm.ms(pcm.peak), late.as_millis()));
+            }
             if !speaker.owns_audio() { return Err("receiver took main audio".into()); }
-            let frames = samples.drain(..format.frames());
+            let frames = pcm.samples.drain(..format.frames());
             let payload = if let Some(eld) = &mut eld_encoder {
                 let pcm: Vec<_> = frames.flat_map(i16::to_le_bytes).collect();
                 let payload = transfer_eld(eld, &pcm, &mut eld_clock,
@@ -525,6 +542,9 @@ pub(crate) async fn run(session: &Session, phone_rate: u32, mut local: UnixStrea
                 if let Some(state) = &compat { state.lock().sent(receipt_clock()); }
                 if let Some(started) = first_rtp_sent.take() {
                     let _ = started.send(());
+                    if suggest_mute {
+                        crate::emit_state("call_missing_control", &format!("{token} offer={offer} stream={id}"));
+                    }
                     crate::emit_log(&format!("CALL-AUDIO: telephony first downlink RTP written token={token} offer={offer} stream={id} data_port={data} reports={expect_reports}; receiver playback unconfirmed"));
                 }
                 if let Some(sent_at) = sent_at {
@@ -541,16 +561,18 @@ pub(crate) async fn run(session: &Session, phone_rate: u32, mut local: UnixStrea
             }
         }
     };
+    let eld = eld_decoder.map(|codec| EldUplink::from_decoder(codec, format.rate));
+    let mut input = MicrophoneInput::new(&microphone, receiver_ip, input_key, format.channels, decoder, eld);
+    input.timing.rate = format.rate;
+    let mut write_stats = MicWrites::default();
     let up = async {
-        let eld = eld_decoder.map(|codec| EldUplink::new(codec, format,
-            call_aac_eld::Decoder::try_queue_au, call_aac_eld::Decoder::poll_decoded));
-        let mut input = MicrophoneInput::new(&microphone, receiver_ip, input_key, format.channels, decoder, eld);
         let mut resampler = MonoResampler::default();
         let mut converted = VecDeque::new();
         let mut report = [0; 2048];
         let mut receipt_logged = false;
         let mut startup_acknowledged = false;
         loop {
+            let mut mic_frame = false;
             let frame = tokio::select! {
                 result = &mut first_rtp, if !startup_acknowledged => {
                     result.map_err(|_| "phone downlink ended before the first RTP packet")?;
@@ -584,10 +606,12 @@ pub(crate) async fn run(session: &Session, phone_rate: u32, mut local: UnixStrea
                         continue;
                     };
                     input.playing(port);
+                    write_stats.level(&pcm);
                     resampler.push(&pcm, format.rate, phone_rate, &mut converted);
                     let bytes = converted.len() * 2;
                     if bytes == 0 { continue; }
                     if bytes > 0x7ffe { return Err("phone call microphone frame is too large".into()); }
+                    mic_frame = true;
                     let mut frame = Vec::with_capacity(2 + bytes);
                     frame.extend_from_slice(&(bytes as u16).to_be_bytes());
                     frame.extend(converted.drain(..).flat_map(i16::to_le_bytes));
@@ -600,7 +624,8 @@ pub(crate) async fn run(session: &Session, phone_rate: u32, mut local: UnixStrea
                 }
             };
             if !session.resource.owned.load(Ordering::Acquire) { return Err("receiver took main audio".into()); }
-            tokio::time::timeout(Duration::from_millis(100), async {
+            let started = Instant::now();
+            let written = tokio::time::timeout(Duration::from_millis(100), async {
                 let mut written = 0;
                 while written < frame.len() {
                     uplink.writable().await?;
@@ -617,7 +642,11 @@ pub(crate) async fn run(session: &Session, phone_rate: u32, mut local: UnixStrea
                     }
                 }
                 Ok(())
-            }).await.map_err(|_| "phone uplink PCM write timed out")?
+            }).await;
+            if mic_frame {
+                write_stats.write(started.elapsed(), matches!(written, Ok(Ok(()))));
+            }
+            written.map_err(|_| "phone uplink PCM write timed out")?
                 .map_err(|error| format!("phone uplink PCM write failed: {error}"))?;
         }
     };
@@ -628,7 +657,15 @@ pub(crate) async fn run(session: &Session, phone_rate: u32, mut local: UnixStrea
         result = down => result,
         result = up => result,
     };
-    crate::emit_log(&format!("CALL-AUDIO: telephony downlink RTP writes token={token} offer={offer} stream={id} packets={} phone_pcm_reads={downlink_reads} phone_pcm_nonzero_reads={downlink_nonzero_reads}", speaker.packets_sent()));
+    let stats = &input.stats;
+    let timing = &input.timing;
+    crate::emit_log(&format!("CALL-UPLINK: token={token} offer={offer} stream={id} rate={} packets={} authenticated={} seqGaps={} reordered={} duplicateOrOldNonce={} rejected={} maxGapMs={} maxJitterUs={} samples={} peak={} rms={:.1} writes={} slowWrites20ms={} writeErrors={} maxWriteUs={} resets={}",
+        format.rate, stats.packets, stats.authenticated, stats.lost, stats.reordered + timing.late,
+        stats.duplicates, stats.rejected, timing.gap.as_millis(), timing.jitter.as_micros(),
+        write_stats.samples, write_stats.peak, write_stats.rms(), write_stats.writes,
+        write_stats.slow, write_stats.failed, write_stats.max.as_micros(), timing.resets));
+    crate::emit_log(&format!("CALL-AUDIO: telephony downlink RTP writes token={token} offer={offer} stream={id} packets={} phone_pcm_reads={} phone_pcm_nonzero_reads={} peakQueueMs={} skippedMs={} maxLateMs={max_late_ms}",
+        speaker.packets_sent(), pcm.reads, pcm.nonzero_reads, pcm.ms(pcm.peak), pcm.ms(pcm.skipped)));
     result
 }
 
@@ -771,7 +808,7 @@ const ELD_POLL_INTERVAL: Duration = Duration::from_millis(2);
 const ELD_MAX_FRAME_AGE: Duration = Duration::from_millis(200);
 const ELD_MAX_PENDING: usize = 12;
 
-struct EldUplink<C> {
+pub(crate) struct EldUplink<C> {
     codec: C,
     clock: EldClock,
     queue: EldQueue<C>,
@@ -782,13 +819,19 @@ struct EldUplink<C> {
     next_poll: Instant,
 }
 
+impl EldUplink<call_aac_eld::Decoder> {
+    pub(crate) fn from_decoder(codec: call_aac_eld::Decoder, rate: u32) -> Self {
+        Self::new(codec, rate, call_aac_eld::Decoder::try_queue_au, call_aac_eld::Decoder::poll_decoded)
+    }
+}
+
 impl<C> EldUplink<C> {
-    fn new(codec: C, format: Format, queue: EldQueue<C>, poll: EldPoll<C>) -> Self {
-        Self { codec, clock: EldClock::new(format), queue, poll, waiting: None,
+    fn new(codec: C, rate: u32, queue: EldQueue<C>, poll: EldPoll<C>) -> Self {
+        Self { codec, clock: EldClock::with_frames(call_aac_eld::SAMPLES_PER_AU, rate), queue, poll, waiting: None,
             queued: VecDeque::new(), pending_port: None, next_poll: Instant::now() }
     }
 
-    fn poll_at(&self) -> Option<Instant> {
+    pub(crate) fn poll_at(&self) -> Option<Instant> {
         self.pending_port.map(|_| self.next_poll)
     }
 
@@ -815,7 +858,7 @@ impl<C> EldUplink<C> {
         }
     }
 
-    fn offer(&mut self, au: Vec<u8>, port: u16, now: Instant) -> Result<Option<SourcePcm>, String> {
+    pub(crate) fn offer(&mut self, au: Vec<u8>, port: u16, now: Instant) -> Result<Option<SourcePcm>, String> {
         if !call_aac_eld::valid_au_size(au.len()) || self.waiting.is_some() || self.queued.len() >= ELD_MAX_PENDING {
             return Ok(None);
         }
@@ -824,7 +867,7 @@ impl<C> EldUplink<C> {
         self.progress(now)
     }
 
-    fn progress(&mut self, now: Instant) -> Result<Option<SourcePcm>, String> {
+    pub(crate) fn progress(&mut self, now: Instant) -> Result<Option<SourcePcm>, String> {
         self.prune(now);
         let Some(port) = self.pending_port else { return Ok(None); };
         self.next_poll = now + ELD_POLL_INTERVAL;
@@ -853,7 +896,56 @@ impl<C> EldUplink<C> {
     }
 }
 
+#[derive(Default)]
+struct MicWrites {
+    samples: u64, squares: u64, peak: u16,
+    writes: u64, failed: u64, slow: u64, max: Duration,
+}
+
+impl MicWrites {
+    fn level(&mut self, pcm: &[u8]) {
+        for raw in pcm.chunks_exact(2) {
+            let sample = i16::from_le_bytes([raw[0], raw[1]]);
+            self.peak = self.peak.max(sample.unsigned_abs());
+            self.squares += (i32::from(sample) * i32::from(sample)) as u64;
+        }
+        self.samples += (pcm.len() / 2) as u64;
+    }
+
+    fn rms(&self) -> f64 { (self.squares as f64 / self.samples.max(1) as f64).sqrt() }
+
+    fn write(&mut self, elapsed: Duration, ok: bool) {
+        self.writes += u64::from(ok);
+        self.failed += u64::from(!ok);
+        self.slow += u64::from(elapsed >= Duration::from_millis(20));
+        self.max = self.max.max(elapsed);
+    }
+}
+
+#[derive(Default)]
+struct MicTiming {
+    last: Option<(u16, u32, Instant)>,
+    gap: Duration, jitter: Duration, late: u64, resets: u64, rate: u32,
+}
+
+impl MicTiming {
+    fn receive(&mut self, seq: u16, timestamp: u32, now: Instant) {
+        if let Some((prev, stamp, when)) = self.last {
+            let gap = now.duration_since(when);
+            self.gap = self.gap.max(gap);
+            let ticks = timestamp.wrapping_sub(stamp);
+            // Exclude sequence gaps and clock resets from the interarrival deviation.
+            if seq == prev.wrapping_add(1) && ticks > 0 && ticks <= self.rate {
+                let expected = Duration::from_micros(u64::from(ticks) * 1_000_000 / u64::from(self.rate));
+                self.jitter = self.jitter.max(gap.abs_diff(expected));
+            }
+        }
+        self.last = Some((seq, timestamp, now));
+    }
+}
+
 struct MicrophoneInput<'a, C> {
+    timing: MicTiming,
     socket: &'a UdpSocket,
     receiver_ip: std::net::IpAddr,
     key: [u8; 32],
@@ -869,7 +961,7 @@ struct MicrophoneInput<'a, C> {
 impl<'a, C> MicrophoneInput<'a, C> {
     fn new(socket: &'a UdpSocket, receiver_ip: std::net::IpAddr, key: [u8; 32], channels: usize,
         opus: Option<CallOpusDecoder>, eld: Option<EldUplink<C>>) -> Self {
-        Self { socket, receiver_ip, key, channels, opus, eld, stats: mic_probe::Stats::default(),
+        Self { socket, receiver_ip, key, channels, opus, eld, stats: mic_probe::Stats::default(), timing: MicTiming::default(),
             wire: [0; 8193], port: None, deadline: Some(Instant::now() + Duration::from_secs(5)) }
     }
 
@@ -891,6 +983,8 @@ impl<'a, C> MicrophoneInput<'a, C> {
                     self.deadline = None;
                     self.port = None;
                     self.stats.reset_sequence();
+                    self.timing.last = None;
+                    self.timing.resets += 1;
                     if let Some(eld) = &mut self.eld { eld.reset(); }
                     if let Some(opus) = &mut self.opus { opus.reset(); }
                     return Ok(None);
@@ -913,14 +1007,25 @@ impl<'a, C> MicrophoneInput<'a, C> {
             if mic_probe::normalized(source.ip()) != self.receiver_ip || port.is_some_and(|p| p != source.port()) {
                 continue;
             }
-            let Ok(payload) = self.stats.open(TYPE as u8, &self.wire[..n], &self.key) else { continue; };
+            let duplicates = self.stats.duplicates;
+            let Ok(payload) = self.stats.open(TYPE as u8, &self.wire[..n], &self.key) else {
+                // Old nonces are rejected before the shared sequence checker.
+                if self.stats.duplicates != duplicates {
+                    let seq = u16::from_be_bytes([self.wire[2], self.wire[3]]);
+                    if self.timing.last.is_some_and(|(last, _, _)| seq.wrapping_sub(last) > 32768) {
+                        self.timing.late += 1;
+                    }
+                }
+                continue;
+            };
+            let seq = u16::from_be_bytes([self.wire[2], self.wire[3]]);
+            let timestamp = u32::from_be_bytes(self.wire[4..8].try_into().unwrap());
+            self.timing.receive(seq, timestamp, now);
             if let Some(eld) = &mut self.eld {
                 if let Some(pcm) = eld.offer(payload, source.port(), now)? { return Ok(Some(pcm)); }
                 continue;
             }
             let pcm = if let Some(opus) = &mut self.opus {
-                let seq = u16::from_be_bytes([self.wire[2], self.wire[3]]);
-                let timestamp = u32::from_be_bytes(self.wire[4..8].try_into().unwrap());
                 opus.decode_rtp(&payload, seq, timestamp)
             } else {
                 mono_pcm(&payload, self.channels)
@@ -945,8 +1050,12 @@ struct EldClock {
 
 impl EldClock {
     fn new(format: Format) -> Self {
+        Self::with_frames(format.frames(), format.rate)
+    }
+
+    fn with_frames(frames: usize, rate: u32) -> Self {
         Self { input: 1_000_000, output: 1_000_000,
-            step: format.frames() as u64 * 1_000_000 / u64::from(format.rate) }
+            step: frames as u64 * 1_000_000 / u64::from(rate) }
     }
 }
 
@@ -968,6 +1077,85 @@ async fn transfer_eld<C>(codec: &mut C, input: &[u8], clock: &mut EldClock,
             tokio::time::sleep(Duration::from_millis(2)).await;
         }
     }).await.map_err(|_| "AAC-ELD codec input timed out".to_string())?
+}
+
+// One offer owns this PCM16 mono backlog. Trim before conversion so a long
+// scheduler pause costs neither a burst of RTP nor resampling a second of stale audio.
+struct DownlinkPcm {
+    rate: usize,
+    bytes: VecDeque<u8>,
+    converter: MonoResampler,
+    samples: VecDeque<i16>,
+    reads: u64,
+    nonzero_reads: u64,
+    peak: u64,
+    skipped: u64,
+    over_limit_last_packet: bool,
+}
+
+impl DownlinkPcm {
+    fn new(rate: u32, first: Vec<u8>) -> Self {
+        Self {
+            rate: rate as usize, reads: 1, nonzero_reads: u64::from(first.iter().any(|&b| b != 0)),
+            peak: (first.len() / 2) as u64, skipped: 0, bytes: first.into(),
+            converter: MonoResampler::default(), samples: VecDeque::new(), over_limit_last_packet: false,
+        }
+    }
+
+    fn ms(&self, frames: u64) -> u64 { frames * 1000 / self.rate as u64 }
+
+    fn append(&mut self, data: &[u8], skipped_before: u64, limit: usize) {
+        self.reads += 1;
+        self.nonzero_reads += u64::from(data.iter().any(|&b| b != 0));
+        self.bytes.extend(data);
+        let frames = self.bytes.len() / 2;
+        let already_removed = self.skipped - skipped_before;
+        self.peak = self.peak.max(frames as u64 + already_removed);
+        // Once trimming starts, retain the newest 60 ms across all reads
+        // for this packet. Keep a split sample aligned at the tail.
+        if frames > limit || already_removed != 0 {
+            let drop_frames = frames.saturating_sub(self.rate * 60 / 1000);
+            self.bytes.drain(..drop_frames * 2);
+            self.skipped += drop_frames as u64;
+            self.samples.clear();
+            self.converter = MonoResampler::default();
+        }
+    }
+
+    async fn fill(&mut self, reader: &mut tokio::net::unix::ReadHalf<'_>, scratch: &mut [u8],
+        format: Format) -> std::io::Result<()> {
+        let before = self.skipped;
+        // A capture batch can include the next packet just before a send.
+        // Allow one packet of overshoot once, never once per socket fragment.
+        let high = self.rate * 120 / 1000;
+        let packet = (format.frames() * self.rate).div_ceil(format.rate as usize);
+        let limit = if self.over_limit_last_packet { high } else { high + packet };
+        let mut reads_left = 16;
+        while self.samples.len() < format.frames() {
+            if self.bytes.len() < 2 {
+                let n = reader.read(scratch).await?;
+                if n == 0 { return Err(std::io::ErrorKind::UnexpectedEof.into()); }
+                self.append(&scratch[..n], before, limit);
+            }
+            // Include data that arrived during pacing or the blocking read.
+            // Bound the opportunistic drain even on a busy socket.
+            while reads_left > 0 {
+                reads_left -= 1;
+                match reader.try_read(scratch) {
+                    Ok(0) => return Err(std::io::ErrorKind::UnexpectedEof.into()),
+                    Ok(n) => self.append(&scratch[..n], before, limit),
+                    Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => break,
+                    Err(e) => return Err(e),
+                }
+            }
+            self.over_limit_last_packet = self.bytes.len() / 2 > high;
+            let needed = ((format.frames() - self.samples.len()) * self.rate).div_ceil(format.rate as usize);
+            let count = needed.min(self.bytes.len() / 2) * 2;
+            self.converter.push(&self.bytes.make_contiguous()[..count], self.rate as u32, format.rate, &mut self.samples);
+            self.bytes.drain(..count);
+        }
+        Ok(())
+    }
 }
 
 #[derive(Default)]
@@ -1071,6 +1259,106 @@ fn mono_pcm(payload: &[u8], channels: usize) -> Option<Vec<u8>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn microphone_timing_skips_sequence_gaps_and_handles_both_wraps() {
+        let mut t = MicTiming { rate: 24_000, ..Default::default() };
+        let start = Instant::now();
+        t.receive(u16::MAX, u32::MAX - 479, start);
+        t.receive(0, 0, start + Duration::from_millis(23));
+        t.receive(4, 1920, start + Duration::from_millis(143));
+        assert_eq!(t.gap, Duration::from_millis(120));
+        assert_eq!(t.jitter, Duration::from_millis(3));
+    }
+
+    #[test]
+    fn microphone_levels_and_write_delays_are_per_call() {
+        let mut w = MicWrites::default();
+        w.level(&[0, 128, 0, 0]);
+        assert_eq!((w.peak, w.samples), (32768, 2));
+        assert_eq!(w.rms().round() as u32, 23170);
+        w.write(Duration::from_millis(19), true);
+        w.write(Duration::from_millis(100), false);
+        assert_eq!((w.slow, w.failed, w.writes, w.max.as_millis()), (1, 1, 1, 100));
+        assert_eq!(MicWrites::default().rms(), 0.0);
+    }
+
+    #[tokio::test]
+    async fn telephony_pcm_catches_up_after_one_second_without_splicing_old_samples() {
+        for (rate, output, codec) in [
+            (48_000, 16_000, Codec::Pcm), (16_000, 24_000, Codec::Opus),
+            (44_100, 44_100, Codec::Pcm), (24_000, 16_000, Codec::AacEld),
+        ] {
+            let format = Format { rate: output, codec, mask: 0, channels: if output == 44_100 { 2 } else { 1 } };
+            let (mut phone, mut local) = UnixStream::pair().unwrap();
+            let (mut reader, _) = local.split();
+            let mut pcm = DownlinkPcm::new(rate, vec![]);
+            // A previous partial conversion may still contain old speech.
+            pcm.samples.push_back(-999);
+            pcm.converter.push(&(-999i16).to_le_bytes(), rate, output, &mut pcm.samples);
+            let mut burst = (-999i16).to_le_bytes().repeat(rate as usize);
+            burst.extend(1234i16.to_le_bytes().repeat(rate as usize * 60 / 1000));
+            let mut scratch = vec![0; 16 * 1024];
+            let (written, filled) = tokio::join!(phone.write_all(&burst), pcm.fill(&mut reader, &mut scratch, format));
+            written.unwrap();
+            filled.unwrap();
+            assert_eq!(pcm.ms(pcm.peak), 1060);
+            assert_eq!(pcm.ms(pcm.skipped), 1000);
+            assert!(pcm.samples.len() >= format.frames());
+            assert!(pcm.samples.iter().all(|&v| v == 1234));
+        }
+    }
+
+    #[tokio::test]
+    async fn telephony_pcm_keeps_jitter_and_split_samples_at_the_limit() {
+        let format = Format { rate: 16_000, codec: Codec::Pcm, mask: 0, channels: 1 };
+        let (mut phone, mut local) = UnixStream::pair().unwrap();
+        let (mut reader, _) = local.split();
+        let mut pcm = DownlinkPcm::new(16_000, vec![]);
+        let data: Vec<_> = (0..2240i16).flat_map(i16::to_le_bytes).collect();
+        pcm.append(&data[..3841], 0, 1920); // 120 ms plus the first byte of the next sample.
+        let mut scratch = [0; 127];
+        for i in 0..7 {
+            if i == 6 { phone.write_all(&data[3841..]).await.unwrap(); }
+            pcm.fill(&mut reader, &mut scratch, format).await.unwrap();
+            assert!(pcm.samples.drain(..).eq(i * 320..(i + 1) * 320));
+        }
+        assert_eq!(pcm.skipped, 0);
+        pcm.append(&data[..3843], 0, 1920);
+        pcm.append(&data[3843..], 0, 1920);
+        assert_eq!(pcm.bytes.make_contiguous(), &data[2560..]);
+        assert_eq!(pcm.skipped, 1280);
+    }
+
+    #[tokio::test]
+    async fn telephony_pcm_one_packet_overshoot_gets_one_send_not_one_grace_per_read() {
+        let format = Format { rate: 16_000, codec: Codec::Pcm, mask: 0, channels: 1 };
+        for sustained in [false, true] {
+            let (mut phone, mut local) = UnixStream::pair().unwrap();
+            let (mut reader, _) = local.split();
+            let mut pcm = DownlinkPcm::new(16_000, vec![]);
+            let mut scratch = [0; 321]; // more than one odd-sized read above 120 ms
+            let data: Vec<_> = (0..2560i16).flat_map(i16::to_le_bytes).collect();
+            phone.write_all(&data[..4480]).await.unwrap();
+            pcm.fill(&mut reader, &mut scratch, format).await.unwrap();
+            assert!(pcm.samples.drain(..).eq(0..320));
+            assert_eq!(pcm.skipped, 0);
+            if sustained {
+                phone.write_all(&data[4480..]).await.unwrap();
+                reader.readable().await.unwrap();
+                pcm.fill(&mut reader, &mut scratch, format).await.unwrap();
+                assert_eq!(pcm.ms(pcm.skipped), 80);
+                assert!(pcm.samples.drain(..).eq(1600..1920));
+            } else {
+                for i in 1..7 {
+                    pcm.fill(&mut reader, &mut scratch, format).await.unwrap();
+                    assert!(pcm.samples.drain(..).eq(i * 320..(i + 1) * 320));
+                }
+                assert_eq!(pcm.skipped, 0);
+            }
+            assert!(!pcm.over_limit_last_packet);
+        }
+    }
 
     fn report(sequence: u32, lsr: u32) -> [u8; 32] {
         let mut bytes = [0; 32];
@@ -1181,7 +1469,7 @@ mod tests {
     fn eld_microphone(socket: &UdpSocket) -> MicrophoneInput<'_, DelayedEld> {
         let format = Format { rate: 24_000, channels: 1, mask: 1 << 27, codec: Codec::AacEld };
         MicrophoneInput::new(socket, socket.local_addr().unwrap().ip(), MIC_TEST_KEY, format.channels, None,
-            Some(EldUplink::new(DelayedEld::default(), format, DelayedEld::queue, DelayedEld::poll)))
+            Some(EldUplink::new(DelayedEld::default(), format.rate, DelayedEld::queue, DelayedEld::poll)))
     }
 
     async fn send_mic_packet(sender: &UdpSocket, socket: &UdpSocket, seq: u16, nonce: u64, au: &[u8]) {

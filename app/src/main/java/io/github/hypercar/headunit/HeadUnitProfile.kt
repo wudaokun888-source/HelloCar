@@ -56,8 +56,22 @@ data class HeadUnitProfile(
      */
     val dropProfilesBeforeIap2: Boolean = true,
 
+    /**
+     * [dropProfilesBeforeIap2] 生效时是否保留通话链路（HFP），只断媒体/低功耗音频。
+     * 车机在通话链路被掐断时会连带拆掉蓝牙底层连接、把正在进行的 iAP2 通道一起带断；
+     * 保留通话后，通话与方向盘按键由系统原生蓝牙链路处理，CarPlay 只承载画面与媒体声音。
+     */
+    val keepCallAudioProfile: Boolean = false,
+
     /** false = 不做主动 iAP2 出站拨号；音频配置保护由独立字段控制。 */
     val allowOutboundIap2: Boolean = true,
+
+    /**
+     * 被动档案（[allowOutboundIap2] = false）专用：车机蓝牙一连上，就由手机主动敲一次门
+     * （最多 3 次，仍不通就停手，等它下次连上），其余时间只等车机连入、不轮询其它已配对设备。
+     * 拨号前照旧先给「等车机自己连入」的宽限，所以对会主动连入的车机没有副作用。
+     */
+    val dialOnCarBluetoothLink: Boolean = false,
 
     /** 能力识别为 CarPlay 窗口未开放时是否主动结束；当前内置档案均为 false。 */
     val abortWhenCarPlayWindowClosed: Boolean = false,
@@ -113,9 +127,13 @@ data class HeadUnitProfile(
         id == HeadUnitProfiles.GENERIC.id || id == HeadUnitProfiles.MOTORCYCLE_ID ||
             HeadUnitProfiles.builtin.none { it.id == id }
 
+    internal val usesLinkedDial: Boolean get() =
+        id == HeadUnitProfiles.LINCOLN_ZEPHYR_INBOUND_ID && dialOnCarBluetoothLink && !allowOutboundIap2
+
     internal fun withCompatibilityCaff(target: String?): HeadUnitProfile =
         if (target == null || !offersCompatibilityCaff) this
-        else copy(allowOutboundIap2 = false, dropProfilesBeforeIap2 = false, compatibilityCaffTarget = target)
+        else copy(allowOutboundIap2 = false, dropProfilesBeforeIap2 = false, dialOnCarBluetoothLink = false,
+            compatibilityCaffTarget = target)
 
     /** A waiting listener only depends on the selected profile's connection settings. */
     internal fun matchesCoordinatorProfile(other: HeadUnitProfile?): Boolean {
@@ -159,6 +177,10 @@ data class HeadUnitProfile(
             pairingHint = HeadUnitProfiles.TOYOTA_WILDLANDER_PAIRING_HINT,
             translations = if (pairingHint == HeadUnitProfiles.TOYOTA_WILDLANDER_PAIRING_HINT) translations
                 else translations.mapValues { (_, text) -> text.copy(pairingHint = null) })
+        // Corsair loses iAP2 when HFP is dropped. Even a stale catalog must keep
+        // the call profile and must never switch this receiver to continuous dialing.
+        HeadUnitProfiles.LINCOLN_ZEPHYR_INBOUND_ID -> copy(
+            allowOutboundIap2 = false, keepCallAudioProfile = true, nbtAudioFirst = false)
         HeadUnitProfiles.LINCOLN_ID -> copy(allowOutboundIap2 = false, dropProfilesBeforeIap2 = false,
             openEaSessions = false, sendCarPlayAvailability = true, sendTransportIdentifier = true,
             advertiseOnCurrentWifi = false, requireAirplayActivation = true, requireFreshCtrlInvite = false, nbtAudioFirst = false,
@@ -176,7 +198,7 @@ data class HeadUnitProfile(
 
     val protocolProfileId: String get() = when (id) {
         HeadUnitProfiles.MOTORCYCLE_ID -> "bmw_id85"
-        HeadUnitProfiles.HONDA_HFT1_ID -> "generic"
+        HeadUnitProfiles.HONDA_HFT1_ID, HeadUnitProfiles.LINCOLN_ZEPHYR_INBOUND_ID -> "generic"
         else -> id
     }
     val skipBluetoothHandoff: Boolean get() = id == HeadUnitProfiles.MOTORCYCLE_ID
@@ -205,6 +227,7 @@ object HeadUnitProfiles {
     internal const val CITROEN_VISTEON_ID = "citroen_visteon"
     internal const val TOYOTA_WILDLANDER_ID = "toyota_wildlander"
     internal const val LINCOLN_ID = "lincoln_generic"
+    internal const val LINCOLN_ZEPHYR_INBOUND_ID = "lincoln_zephyr_inbound"
     internal const val HONDA_HFT1_ID = "honda_hft1"
     internal const val HYUNDAI_CCNC_ID = "hyundai_ccnc"
     internal const val LANTONDA_T113_ID = "lantonda_t113"
@@ -441,7 +464,7 @@ object HeadUnitProfiles {
         dropProfilesBeforeIap2 = false,
         requireAirplayActivation = true,
         fallbackAirplayPorts = listOf(7000),
-        pairingHint = "先完成手机蓝牙配对并在 HelloCar 启动连接，再从车机的 Apple CarPlay 或 Mirror Screen 中选择这台手机。",
+        pairingHint = "先完成手机蓝牙配对并在 HyperCar 启动连接，再从车机的 Apple CarPlay 或 Mirror Screen 中选择这台手机。",
     )
 
     val CITROEN_VISTEON = HeadUnitProfile(
@@ -453,7 +476,7 @@ object HeadUnitProfiles {
             aliases = listOf("Citroen", "CITROEN_CAR", "Visteon Electronics India"),
         ),
         notes = "适用于 Visteon Crony 1.2。由车机发起蓝牙连接，iAP2 v1 先认证再识别。",
-        pairingHint = "完成蓝牙配对，在 HelloCar 启动连接后，从车机的 Apple CarPlay 菜单选择这台手机。",
+        pairingHint = "完成蓝牙配对，在 HyperCar 启动连接后，从车机的 Apple CarPlay 菜单选择这台手机。",
     ).connectionPolicy()
 
     /** MB_D-PP reference policy replaces the unsuccessful MB_E-P-4 experiment; keep the saved ID. */
@@ -508,10 +531,32 @@ object HeadUnitProfiles {
         allowOutboundIap2 = false,
         requireAirplayActivation = true,
         fallbackAirplayPorts = listOf(7000),
-        pairingHint = "在 HelloCar 启动连接，再在车机选择 Apple CarPlay 并确认手机的热点连接提示。",
+        pairingHint = "在 HyperCar 启动连接，再在车机选择 Apple CarPlay 并确认手机的热点连接提示。",
         listing = HeadUnitListing(
             brandId = "lincoln", brandName = "林肯 Lincoln", platformName = "延锋伟世通 SYNC4",
             vehicleModels = listOf("航海家"), aliases = listOf("Nautilus", "Yanfeng Visteon", "SYNC 4"),
+        ),
+    )
+
+    /**
+     * 冒险家 SYNC+ 在 0x1D01 和 mDNS 自报 Lincoln Zephyr，握手仍使用 generic。
+     * 保留 HFP，避免断开通话链路时连带拆掉 iAP2。每次 ACL 连接先等车机入站，
+     * 没有建立会话才有限次主动拨号。其它林肯车型仍使用原被动档案。
+     */
+    val LINCOLN_ZEPHYR_INBOUND = GENERIC.copy(
+        id = LINCOLN_ZEPHYR_INBOUND_ID,
+        label = "林肯 Corsair",
+        model = "SYNC+（德赛西威）无线 CarPlay · 加多宝苏曦适配",
+        notes = "手机不持续拨号；蓝牙连上时自动只断媒体音频，保留通话链路（接打电话与方向盘按键走蓝牙原生链路，无需 Shizuku）；车机 8 秒内不连入就由手机敲一次门（最多 3 次）。",
+        verified = false,
+        allowOutboundIap2 = false,
+        dialOnCarBluetoothLink = true,
+        keepCallAudioProfile = true,
+        pairingHint = "在 HyperCar 启动连接并保持等待；车机蓝牙连上后手机先等 8 秒，仍不连入就敲一次门；万一没连上，请在车机上点一次 Apple CarPlay。",
+        listing = HeadUnitListing(
+            brandId = "lincoln", brandName = "林肯 Lincoln", platformName = "SYNC+（德赛西威）",
+            vehicleModels = listOf("Corsair"),
+            aliases = listOf("SYNC+", "Lincoln Corsair", "Lincoln Zephyr", "冒险家", "Desay SV"),
         ),
     )
 
@@ -547,7 +592,7 @@ object HeadUnitProfiles {
         useScreenResourceLifecycle = true,
         fallbackAirplayPorts = listOf(7000),
         touchDisplay = null,
-        pairingHint = "先完成系统蓝牙配对并在「目标车机」选定该车机，再在 HelloCar 启动连接；首次请在车机添加设备界面确认配对。",
+        pairingHint = "先完成系统蓝牙配对并在「目标车机」选定该车机，再在 HyperCar 启动连接；首次请在车机添加设备界面确认配对。",
         listing = HeadUnitListing(
             brandId = "hyundai", brandName = "现代 Hyundai", platformName = "ccNC",
             vehicleModels = listOf("IONIQ 5 N"), aliases = listOf("Ioniq5 N", "Mobis", "Hyundai Mobis", "NE1KNAS"),
@@ -564,7 +609,7 @@ object HeadUnitProfiles {
         allowOutboundIap2 = true,
         requireAirplayActivation = true,
         touchDisplay = "1280x720",
-        pairingHint = "在 HelloCar 启动连接，再在凯迪拉克车机的移动设备菜单中选择连接新设备。",
+        pairingHint = "在 HyperCar 启动连接，再在凯迪拉克车机的移动设备菜单中选择连接新设备。",
         listing = HeadUnitListing(
             brandId = "cadillac", brandName = "凯迪拉克 Cadillac", platformName = "GM / Cinemo",
             vehicleModels = listOf("CT4"), aliases = listOf("myCadillac", "E2LB"),
@@ -592,10 +637,11 @@ object HeadUnitProfiles {
         ),
     )
 
-    /** 内置档案（出厂就有的，断网也一定在）。凯迪拉克排第一：它是默认档案。 */
+    /** 内置档案（出厂就有的，断网也一定在）。宝马排第一：它是默认档案。 */
     val builtin: List<HeadUnitProfile> =
-        listOf(GM_CADILLAC, BMW_ID85, BMW_ID6, BMW_ID9, GENERIC, WIRELESS_BOX, MOTORCYCLE, WINPLAY, AUDI_MIB3, AUDI_HCP3, VOLKSWAGEN,
-            CITROEN, CITROEN_VISTEON, MERCEDES_MBUX, TOYOTA_WILDLANDER, LINCOLN, HONDA_HFT1, HYUNDAI_CCNC, LANTONDA_T113)
+        listOf(BMW_ID85, BMW_ID6, BMW_ID9, GENERIC, WIRELESS_BOX, MOTORCYCLE, WINPLAY, AUDI_MIB3, AUDI_HCP3, VOLKSWAGEN,
+            CITROEN, CITROEN_VISTEON, MERCEDES_MBUX, TOYOTA_WILDLANDER, LINCOLN, LINCOLN_ZEPHYR_INBOUND, HONDA_HFT1,
+            HYUNDAI_CCNC, GM_CADILLAC, LANTONDA_T113)
 
     /**
      * 全部可用档案 = 内置 + 远程（GitHub 下发的 `profiles/headunits.json`）。
@@ -609,18 +655,13 @@ object HeadUnitProfiles {
     internal fun catalog(): RemoteProfiles.Catalog = RemoteProfiles.mergeCatalog(builtin, RemoteProfiles.cached())
 
     internal fun selection(): RemoteProfiles.Selection =
-        catalog().select(SettingsStore.headUnitProfileId.ifBlank { GM_CADILLAC.id })
+        catalog().select(SettingsStore.headUnitProfileId.ifBlank { BMW_ID85.id })
 
-    /** 按 id 取档案；未知/空值回落到凯迪拉克（默认车型）。 */
+    /** 按 id 取档案；未知/空值回落到宝马（默认车型）。 */
     fun byId(id: String?): HeadUnitProfile =
-        all.firstOrNull { it.id == id } ?: GM_CADILLAC
+        all.firstOrNull { it.id == id } ?: BMW_ID85
 
     /** 当前设置里选中的档案。 */
     fun current(): HeadUnitProfile = byId(SettingsStore.headUnitProfileId)
 }
-
-
-
-
-
 
