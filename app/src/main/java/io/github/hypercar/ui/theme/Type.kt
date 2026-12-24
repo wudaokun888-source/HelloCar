@@ -7,101 +7,101 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
 /**
- * HelloCar 字体规范（工业仪表版）
- * - 标题：字重加粗、字距收紧，像面板上的丝印标签。
- * - 小标签：字距拉开 + 全大写，形成「工程标签」气质。
- * - 数字 / 日志：等宽，避免 fps、码率、时长跳动。
+ * HelloCar 字体规范（iOS 设置那一套）
+ * - 大标题 28 粗体，字距略收；正文 17，说明 13 灰色。
+ * - 中文不加字距，只有等宽数字保留固定宽度。
+ * - 数字 / 日志仍用等宽，避免 fps、码率、时长跳动。
  */
 val HyperCarTypography = Typography(
     displayLarge = TextStyle(
-        fontSize = 44.sp,
-        fontWeight = FontWeight.Bold,
-        lineHeight = 52.sp,
-        letterSpacing = (-1.0).sp,
-    ),
-    displayMedium = TextStyle(
         fontSize = 34.sp,
         fontWeight = FontWeight.Bold,
-        lineHeight = 42.sp,
-        letterSpacing = (-0.8).sp,
+        lineHeight = 41.sp,
+        letterSpacing = (-0.4).sp,
     ),
-    displaySmall = TextStyle(
-        fontSize = 27.sp,
-        fontWeight = FontWeight.Bold,
-        lineHeight = 36.sp,
-        letterSpacing = (-0.5).sp,
-    ),
-    headlineLarge = TextStyle(
-        fontSize = 24.sp,
+    displayMedium = TextStyle(
+        fontSize = 28.sp,
         fontWeight = FontWeight.Bold,
         lineHeight = 34.sp,
+        letterSpacing = (-0.4).sp,
+    ),
+    displaySmall = TextStyle(
+        fontSize = 24.sp,
+        fontWeight = FontWeight.Bold,
+        lineHeight = 30.sp,
         letterSpacing = (-0.2).sp,
+    ),
+    headlineLarge = TextStyle(
+        fontSize = 22.sp,
+        fontWeight = FontWeight.SemiBold,
+        lineHeight = 28.sp,
+        letterSpacing = 0.sp,
     ),
     headlineMedium = TextStyle(
         fontSize = 20.sp,
-        fontWeight = FontWeight.Bold,
-        lineHeight = 29.sp,
-        letterSpacing = (-0.1).sp,
-    ),
-    headlineSmall = TextStyle(
-        fontSize = 18.sp,
         fontWeight = FontWeight.SemiBold,
         lineHeight = 26.sp,
         letterSpacing = 0.sp,
     ),
+    headlineSmall = TextStyle(
+        fontSize = 17.sp,
+        fontWeight = FontWeight.SemiBold,
+        lineHeight = 23.sp,
+        letterSpacing = 0.sp,
+    ),
     titleLarge = TextStyle(
-        fontSize = 19.sp,
-        fontWeight = FontWeight.Bold,
-        lineHeight = 25.sp,
-        letterSpacing = (-0.2).sp,
+        fontSize = 17.sp,
+        fontWeight = FontWeight.SemiBold,
+        lineHeight = 23.sp,
+        letterSpacing = 0.sp,
     ),
     titleMedium = TextStyle(
         fontSize = 16.sp,
         fontWeight = FontWeight.Medium,
-        lineHeight = 22.sp,
-        letterSpacing = 0.1.sp,
+        lineHeight = 21.sp,
+        letterSpacing = 0.sp,
     ),
     titleSmall = TextStyle(
         fontSize = 14.sp,
         fontWeight = FontWeight.Medium,
-        lineHeight = 20.sp,
-        letterSpacing = 0.1.sp,
+        lineHeight = 19.sp,
+        letterSpacing = 0.sp,
     ),
     bodyLarge = TextStyle(
-        fontSize = 15.sp,
+        fontSize = 16.sp,
         fontWeight = FontWeight.Normal,
-        lineHeight = 23.sp,
+        lineHeight = 24.sp,
         letterSpacing = 0.sp,
     ),
     bodyMedium = TextStyle(
-        fontSize = 13.sp,
+        fontSize = 14.sp,
         fontWeight = FontWeight.Normal,
-        lineHeight = 20.sp,
+        lineHeight = 21.sp,
         letterSpacing = 0.sp,
     ),
     bodySmall = TextStyle(
-        fontSize = 12.sp,
+        fontSize = 13.sp,
         fontWeight = FontWeight.Normal,
-        lineHeight = 17.sp,
-        letterSpacing = 0.1.sp,
+        lineHeight = 19.sp,
+        letterSpacing = 0.sp,
     ),
     labelLarge = TextStyle(
         fontSize = 13.sp,
-        fontWeight = FontWeight.SemiBold,
+        fontWeight = FontWeight.Medium,
         lineHeight = 18.sp,
-        letterSpacing = 0.9.sp,
+        letterSpacing = 0.sp,
     ),
     labelMedium = TextStyle(
-        fontSize = 11.sp,
+        fontSize = 12.sp,
         fontWeight = FontWeight.Medium,
-        lineHeight = 15.sp,
-        letterSpacing = 1.1.sp,
+        lineHeight = 16.sp,
+        letterSpacing = 0.sp,
     ),
     labelSmall = TextStyle(
         fontSize = 11.sp,
-        fontWeight = FontWeight.Medium,
+        fontWeight = FontWeight.Normal,
         lineHeight = 15.sp,
-        letterSpacing = 0.2.sp,
+        letterSpacing = 0.sp,
     ),
 )
 

@@ -44,9 +44,9 @@ data class GlassSpecs(
     /** 1px 描边基色。 */
     val strokeColor: Color,
     /** 描边宽度。 */
-    val strokeWidth: Dp = 1.dp,
+    val strokeWidth: Dp = 0.dp,
     /** 圆角。 */
-    val cornerRadius: Dp = 24.dp,
+    val cornerRadius: Dp = 20.dp,
     /** 辉光颜色（可选发光）。 */
     val glowColor: Color,
     /** 遮罩色（弹窗）。 */
@@ -61,25 +61,19 @@ private fun gradientsFor(p: AppPalette) = GradientSpecs(
     // 工业风：不使用渐变，全部拍成纯色，避免任何「玻璃/霓虹」观感
     accent = Brush.linearGradient(listOf(p.accent, p.accent)),
     heroIdle = Brush.linearGradient(listOf(p.panel, p.panel)),
-    heroNegotiating = Brush.linearGradient(
-        listOf(p.accent.copy(alpha = 0.16f), p.accent.copy(alpha = 0.16f)),
-    ),
-    heroConnected = Brush.linearGradient(
-        listOf(p.success.copy(alpha = 0.14f), p.success.copy(alpha = 0.14f)),
-    ),
-    heroFailed = Brush.linearGradient(
-        listOf(p.error.copy(alpha = 0.14f), p.error.copy(alpha = 0.14f)),
-    ),
+    heroNegotiating = Brush.linearGradient(listOf(p.panel, p.panel)),
+    heroConnected = Brush.linearGradient(listOf(p.panel, p.panel)),
+    heroFailed = Brush.linearGradient(listOf(p.panel, p.panel)),
     screenBase = Brush.linearGradient(listOf(p.background, p.background)),
 )
 
 private fun glassFor(p: AppPalette) = GlassSpecs(
     panelTint = p.panel,
     strokeColor = p.outline,
-    strokeWidth = 1.dp,
+    strokeWidth = 0.dp,
     glowColor = p.accent,
     scrimColor = p.scrim,
-    cornerRadius = 3.dp,
+    cornerRadius = 20.dp,
 )
 
 val LocalGradients = staticCompositionLocalOf { gradientsFor(DarkAppPalette) }
@@ -121,15 +115,15 @@ fun HyperCarTheme(
         surfaceTint = p.accent,
         inverseSurface = p.text,
         inverseOnSurface = p.background,
-        inversePrimary = if (dark) Color(0xFF3E56C9) else Color(0xFFB9C6FF),
+        inversePrimary = p.accent,
         outline = p.outline,
-        outlineVariant = if (dark) Color(0xFF1C2028) else p.outline,
+        outlineVariant = p.outline,
         scrim = Color.Black,
-        surfaceContainerLowest = if (dark) Color(0xFF08090C) else Color.White,
-        surfaceContainerLow = if (dark) Color(0xFF0F1116) else Color(0xFFF8F9FB),
-        surfaceContainer = if (dark) Color(0xFF14161B) else Color(0xFFF1F3F7),
-        surfaceContainerHigh = if (dark) Color(0xFF1A1D24) else Color(0xFFEAEDF2),
-        surfaceContainerHighest = if (dark) Color(0xFF21252D) else Color(0xFFE3E7EE),
+        surfaceContainerLowest = p.background,
+        surfaceContainerLow = p.panel,
+        surfaceContainer = p.panel,
+        surfaceContainerHigh = p.inset,
+        surfaceContainerHighest = p.inset,
     )
     CompositionLocalProvider(
         LocalAppPalette provides p,
@@ -149,30 +143,5 @@ fun HyperCarBackground(modifier: Modifier = Modifier) {
     val p = LocalAppPalette.current
     Canvas(modifier = modifier.fillMaxSize()) {
         drawRect(p.background)
-        val step = 28.dp.toPx()
-        val line = p.grid
-        var y = 0f
-        while (y < size.height) {
-            drawLine(line, Offset(0f, y), Offset(size.width, y), strokeWidth = 1f)
-            y += step
-        }
-        var x = 0f
-        while (x < size.width) {
-            drawLine(line.copy(alpha = line.alpha * 0.55f), Offset(x, 0f), Offset(x, size.height), strokeWidth = 1f)
-            x += step
-        }
-        // 顶部刻度短竖线：仪表盘观感
-        val tick = 12.dp.toPx()
-        val tickStep = 14.dp.toPx()
-        var tx = 0f
-        while (tx < size.width) {
-            drawLine(
-                p.accent.copy(alpha = if (p.dark) 0.18f else 0.12f),
-                Offset(tx, 0f),
-                Offset(tx, tick),
-                strokeWidth = 1f,
-            )
-            tx += tickStep
-        }
     }
 }

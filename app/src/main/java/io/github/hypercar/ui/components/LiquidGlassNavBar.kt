@@ -75,7 +75,7 @@ fun LiquidGlassNavBar(
             Modifier
                 .fillMaxWidth()
                 .height(1.dp)
-                .background(if (projectionBusy) p.accent else p.outline),
+                .background(if (projectionBusy) p.accent else Color.Transparent),
         )
         Row(
             modifier = Modifier
@@ -102,13 +102,7 @@ fun LiquidGlassNavBar(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .height(2.dp)
-                            .background(if (selected) p.accent else Color.Transparent),
-                    )
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(10.dp))
                     Icon(
                         imageVector = item.icon,
                         contentDescription = item.label,
@@ -119,22 +113,14 @@ fun LiquidGlassNavBar(
                     Text(
                         text = item.label,
                         color = tint,
-                        fontSize = 10.sp,
-                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                        letterSpacing = 1.1.sp,
+                        fontSize = 11.sp,
+                        fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
+                        letterSpacing = 0.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(horizontal = 2.dp),
                     )
                     Spacer(Modifier.height(6.dp))
-                }
-                if (index != items.lastIndex) {
-                    Box(
-                        Modifier
-                            .width(1.dp)
-                            .height(24.dp)
-                            .background(p.outline),
-                    )
                 }
             }
         }
