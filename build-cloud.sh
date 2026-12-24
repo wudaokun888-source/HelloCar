@@ -30,11 +30,9 @@ else
   echo ">>> 模式：正式签名（证书 CN=HelloCar, OU=Cadillac.Club）"
 fi
 
-# 4GB 内存机器：限制并行与堆，跳过 lintVital，否则会 OOM 把整机拖死
+# 4GB 内存机器（cgroup 硬限 4G）：单 JVM，Kotlin 编译走 in-process，堆参数由 gradle.properties 决定
 ./gradlew assembleRelease "-Phypercar.officialBuild=$OFFICIAL" "${ARGS[@]:---console=plain}" \
   -x lintVitalRelease -x lintVitalAnalyzeRelease -x lintVitalReportRelease \
-  -Dorg.gradle.jvmargs="-Xmx1400m -Dfile.encoding=UTF-8" \
-  -Dkotlin.daemon.jvm.options="-Xmx900m" -Pkotlin.daemon.jvmargs="-Xmx900m" \
   --max-workers=2
 
 APK=app/build/outputs/apk/release/app-release.apk
