@@ -488,7 +488,7 @@ private fun MainContent(projectionHomeRequest: Int, onStart: () -> Unit, systemP
 }
 
 /**
- * 顶部品牌条：左侧 HelloCar 字标（强调色竖条 + 无衬线字标），
+ * 顶部品牌条：左侧 HelloCar 大标题（同 iOS 导航栏大标题），
  * 右侧胶囊状态标签（状态点 + 车名缩写或状态文案）。
  */
 @Composable
@@ -517,15 +517,9 @@ private fun StatusStrip(link: LinkState, modifier: Modifier = Modifier) {
             .padding(horizontal = 20.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            modifier = Modifier
-                .size(width = 3.dp, height = 16.dp)
-                .background(ElectricCyan, CircleShape),
-        )
-        Spacer(modifier = Modifier.width(9.dp))
         Text(
             text = "HelloCar",
-            style = MaterialTheme.typography.titleMedium.copy(letterSpacing = 0.2.sp),
+            style = MaterialTheme.typography.titleLarge.copy(letterSpacing = 0.sp),
             color = TextPrimary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

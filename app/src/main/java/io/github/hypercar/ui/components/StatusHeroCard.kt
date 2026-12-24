@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -132,19 +133,19 @@ fun StatusHeroCard(
                 .height(44.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            Spacer(Modifier.width(16.dp))
             Box(
                 Modifier
-                    .width(4.dp)
-                    .height(44.dp)
-                    .background(statusColor),
+                    .size(8.dp)
+                    .background(statusColor, CircleShape),
             )
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(8.dp))
             Text(
-                text = statusWord.uppercase(),
-                color = statusColor,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 2.2.sp,
+                text = statusWord,
+                color = TextPrimary,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 0.sp,
                 maxLines = 1,
             )
             Spacer(Modifier.width(10.dp))
@@ -304,20 +305,14 @@ private fun AutoSwitch(
 ) {
     val p = LocalAppPalette.current
     val track by animateColorAsState(
-        targetValue = if (checked) p.accent.copy(alpha = 0.22f) else p.inset,
+        targetValue = if (checked) p.success else p.outline,
         animationSpec = tween(160),
         label = "switch-track",
     )
-    val knob by animateColorAsState(
-        targetValue = if (checked) p.accent else p.secondaryText,
-        animationSpec = tween(160),
-        label = "switch-knob",
-    )
     Row(
         modifier = Modifier
-            .size(width = 44.dp, height = 24.dp)
-            .background(track, RoundedCornerShape(2.dp))
-            .border(1.dp, if (checked) p.accent.copy(alpha = 0.8f) else p.outline, RoundedCornerShape(2.dp))
+            .size(width = 51.dp, height = 31.dp)
+            .background(track, CircleShape)
             .clickable(enabled = enabled) { onCheckedChange(!checked) }
             .semantics { stateDescription = if (checked) "on" else "off" },
         verticalAlignment = Alignment.CenterVertically,
@@ -325,9 +320,9 @@ private fun AutoSwitch(
     ) {
         Box(
             Modifier
-                .padding(horizontal = 3.dp)
-                .size(18.dp)
-                .background(knob.copy(alpha = if (enabled) 1f else 0.4f), RoundedCornerShape(1.dp)),
+                .padding(2.dp)
+                .size(27.dp)
+                .background(Color.White.copy(alpha = if (enabled) 1f else 0.6f), CircleShape),
         )
     }
 }
