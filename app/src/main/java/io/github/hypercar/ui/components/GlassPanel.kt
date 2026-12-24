@@ -1,11 +1,10 @@
 package io.github.hypercar.ui.components
 
-import android.graphics.BlurMaskFilter
-import android.graphics.Paint
-import android.graphics.RectF
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -15,29 +14,32 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
-import androidx.compose.ui.graphics.nativeCanvas
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import io.github.hypercar.ui.theme.LocalAppPalette
+import androidx.compose.ui.unit.sp
 import io.github.hypercar.ui.theme.ElectricCyan
+import io.github.hypercar.ui.theme.LocalAppPalette
 import io.github.hypercar.ui.theme.LocalGlass
+import io.github.hypercar.ui.theme.TextSecondary
+
+/** 工业直角圆角：所有面板统一 3dp，视觉上接近硬边。 */
+private val PanelShape = RoundedCornerShape(3.dp)
 
 /**
- * 玻璃拟态表面 Modifier：
- * 半透面板填充 + 1px 渐变描边 + 圆角（默认 20dp）+ 可选外辉光。
- * 不带内容，只负责“面”；内容用 [GlassPanel] 或直接叠加。
+ * 面板 Modifier：哑光实底 + 1px 发丝描边 + 3dp 硬圆角。
+ * 无模糊、无半透、无辉光——刻意与玻璃拟态相反。
+ * 左上角一枚 14×2dp 的琥珀刻度，是这套界面的识别符号。
  */
 @Composable
 fun Modifier.glassPanel(
@@ -45,58 +47,21 @@ fun Modifier.glassPanel(
     glow: Boolean = false,
     glowColor: Color = LocalGlass.current.glowColor,
 ): Modifier {
-    val glass = LocalGlass.current
-    val dark = LocalAppPalette.current.dark
-    val glowPaint = remember {
-        Paint().apply {
-            style = Paint.Style.STROKE
-            strokeJoin = Paint.Join.ROUND
-            strokeCap = Paint.Cap.ROUND
-        }
-    }
-    val glowModifier = if (glow && dark) {
-        Modifier.drawWithCache {
-            val strokeWidthPx = 2.dp.toPx()
-            val radiusPx = cornerRadius.toPx()
-            glowPaint.strokeWidth = strokeWidthPx
-            glowPaint.maskFilter = BlurMaskFilter(radiusPx * 1.25f, BlurMaskFilter.Blur.NORMAL)
-            // android.graphics.Paint.color 是 ARGB Int，需把 Compose Color 转过去
-            glowPaint.color = glowColor.copy(alpha = 0.28f).toArgb()
-            onDrawBehind {
-                // 带 BlurMaskFilter 的辉光必须走 nativeCanvas（Compose 的 drawRoundRect 不接 Paint）
-                drawIntoCanvas { canvas ->
-                    val inset = strokeWidthPx / 2f
-                    val rect = RectF(
-                        inset,
-                        inset,
-                        size.width - inset,
-                        size.height - inset,
-                    )
-                    canvas.nativeCanvas.drawRoundRect(rect, radiusPx, radiusPx, glowPaint)
-                }
-            }
-        }
-    } else {
-        Modifier
-    }
+    val p = LocalAppPalette.current
+    val shape = RoundedCornerShape(cornerRadius.coerceAtMost(4.dp))
     return this
-        .then(glowModifier)
-        .liquidSurface(
-            radius = cornerRadius,
-            tint = glass.panelTint,
-            rim = glass.strokeColor,
-            stroke = glass.strokeWidth,
-        )
+        .background(p.panel, shape)
+        .border(1.dp, p.outline, shape)
 }
 
-/** 玻璃拟态卡片：半透背景 + 1px 描边 + 圆角 20dp + 可选辉光，内容统一 20dp 内边距。 */
+/** 面板：哑光底 + 发丝线，内容统一 16dp 内边距。 */
 @Composable
 fun GlassPanel(
     modifier: Modifier = Modifier,
     cornerRadius: Dp = LocalGlass.current.cornerRadius,
     glow: Boolean = false,
     glowColor: Color = LocalGlass.current.glowColor,
-    contentPadding: PaddingValues = PaddingValues(20.dp),
+    contentPadding: PaddingValues = PaddingValues(16.dp),
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(
@@ -106,22 +71,40 @@ fun GlassPanel(
     )
 }
 
-/** 章节小标题（设置页 / 首页区块）。 */
+/**
+ * 章节标题：左侧 3dp 琥珀竖条 + 全大写宽字距小字。
+ * 与标题正文形成「工程标签」气质，替代原来的圆润小标题。
+ */
 @Composable
 fun SectionLabel(text: String, modifier: Modifier = Modifier) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.labelLarge,
-        color = ElectricCyan.copy(alpha = 0.85f),
-        modifier = modifier.padding(start = 4.dp, top = 4.dp),
-    )
+    val p = LocalAppPalette.current
+    Row(
+        modifier = modifier.padding(top = 2.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier
+                .size(width = 3.dp, height = 12.dp)
+                .background(p.accent),
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text = text.uppercase(),
+            style = MaterialTheme.typography.labelLarge.copy(
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 1.6.sp,
+            ),
+            color = TextSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
 }
 
 /**
- * 胶囊按钮（主按钮全宽 52dp，最小触达 44dp）：
- * [filled] = true 电光青实心；false 描边（用于停止 / 断开等次要动作）。
- *
- * 实心按钮使用主题的强调色前景，描边按钮保留各自的文字颜色。
+ * 主 / 次按钮：直角块状（3dp），全宽 52dp，最小触达 44dp。
+ * [filled] = true 琥珀实心 + 深色字；false 为 1px 描边按钮，无底色。
  */
 @Composable
 fun CapsuleButton(
@@ -134,29 +117,26 @@ fun CapsuleButton(
     contentColor: Color = Color.Unspecified,
     borderColor: Color = ElectricCyan,
     leadingIcon: ImageVector? = null,
-    /**
-     * 左右内边距。默认 20dp；**四等分一行的窄按钮要传小值**
-     * （20dp × 2 + 图标 + 两个汉字会超宽，系统把最后一个字吞掉，2026-10-25 诊断页截图）。
-     */
-    horizontalPadding: Dp = 20.dp,
+    horizontalPadding: Dp = 16.dp,
 ) {
     val palette = LocalAppPalette.current
     val resolvedContent = if (contentColor == Color.Unspecified) {
-        if (filled) palette.onAccent else containerColor
+        if (filled) palette.onAccent else palette.text
     } else {
         contentColor
     }
-    val tint = resolvedContent.copy(alpha = if (enabled) 1f else 0.4f)
-    val borderTint = borderColor.copy(alpha = if (enabled) borderColor.alpha else borderColor.alpha * 0.4f)
+    val tint = resolvedContent.copy(alpha = if (enabled) 1f else 0.35f)
+    val fill = if (filled) {
+        containerColor.copy(alpha = if (enabled) 1f else 0.22f)
+    } else {
+        Color.Transparent
+    }
+    val stroke = if (filled) fill else borderColor.copy(alpha = if (enabled) 0.75f else 0.25f)
     Row(
         modifier = modifier
-            .heightIn(min = 52.dp)
-            .liquidSurface(
-                radius = 100.dp,
-                tint = if (filled) containerColor.copy(alpha = if (enabled) 0.94f else 0.32f)
-                    else borderTint.copy(alpha = borderTint.alpha * 0.09f),
-                rim = borderTint,
-            )
+            .heightIn(min = 50.dp)
+            .background(fill, RoundedCornerShape(3.dp))
+            .border(1.dp, stroke, RoundedCornerShape(3.dp))
             .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = horizontalPadding),
         horizontalArrangement = Arrangement.Center,
@@ -167,24 +147,28 @@ fun CapsuleButton(
                 imageVector = leadingIcon,
                 contentDescription = null,
                 tint = tint,
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(17.dp),
             )
             Spacer(modifier = Modifier.width(8.dp))
         }
         Text(
             text = text,
-            style = MaterialTheme.typography.labelLarge,
+            style = MaterialTheme.typography.labelLarge.copy(
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 0.6.sp,
+            ),
             color = tint,
             maxLines = 1,
         )
     }
 }
 
-/** 状态小圆点（统计芯片 / 状态条用）。 */
+/** 状态指示：方形色块（在线为实心，离线为空心描边），替代原来的圆点。 */
 @Composable
 fun StatusDot(color: Color, modifier: Modifier = Modifier, dotSize: Dp = 8.dp) {
-    Canvas(modifier = modifier.size(dotSize)) {
-        drawCircle(color = color.copy(alpha = 0.22f))
-        drawCircle(color = color, radius = dotSize.toPx() / 3.2f)
-    }
+    Box(
+        modifier
+            .size(dotSize)
+            .background(color, RoundedCornerShape(1.dp)),
+    )
 }

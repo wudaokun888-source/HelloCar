@@ -9,8 +9,8 @@ import androidx.compose.ui.graphics.Color
 /**
  * HelloCar 设计语言 —— AppPalette
  *
- * 「石墨 · 靛蓝」体系：中性石墨底色承载内容，靛蓝只用于主操作与焦点，
- * 青瓷绿作为第二强调（连接成功、在线态），状态色统一采用低饱和的 UI 语义色。
+ * 「石墨 · 信号琥珀」体系：哑光石墨 / 暖白纸作为唯一底色，全界面不使用半透明玻璃与模糊，
+ * 只用 1px 发丝线切分区域；琥珀是唯一信号色（主操作与焦点），其余状态色低饱和。
  * 所有组件只读这里，改一处即整体换肤。
  */
 @Immutable
@@ -30,44 +30,48 @@ data class AppPalette(
     val inset: Color,
     val navigation: Color,
     val scrim: Color,
+    /** 刻度网格色，工业仪表背景专用。 */
+    val grid: Color = Color(0xFF141619),
 )
 
-/** 深色：近黑石墨底 + 高亮靛蓝，长时间车机副屏观看不刺眼。 */
+/** 深色：哑光石墨底 + 琥珀信号，像车载仪表而不是玻璃卡片。 */
 val DarkAppPalette = AppPalette(
     dark = true,
-    background = Color(0xFF0B0C0F),
-    panel = Color(0xE616181D),
-    outline = Color(0xFF2A2E37),
-    accent = Color(0xFF6D8CFF),
-    secondary = Color(0xFF35D3BE),
-    success = Color(0xFF34D399),
-    warning = Color(0xFFFBBF24),
-    error = Color(0xFFF87171),
-    text = Color(0xFFF3F4F6),
-    secondaryText = Color(0xFF9AA3AF),
-    onAccent = Color(0xFF08090C),
-    inset = Color(0xFF12141A),
-    navigation = Color(0xF50E1015),
-    scrim = Color(0xB3000000),
+    background = Color(0xFF08090A),
+    panel = Color(0xFF0F1113),
+    outline = Color(0xFF262A30),
+    accent = Color(0xFFF5A524),
+    secondary = Color(0xFF8FA3B8),
+    success = Color(0xFF46C08A),
+    warning = Color(0xFFF5A524),
+    error = Color(0xFFE5554E),
+    text = Color(0xFFF2F3F5),
+    secondaryText = Color(0xFF8B9199),
+    onAccent = Color(0xFF120D05),
+    inset = Color(0xFF141619),
+    navigation = Color(0xFF0B0C0E),
+    scrim = Color(0xD9000000),
+    grid = Color(0xFF141619),
 )
 
-/** 浅色：暖白纸感底 + 沉稳靛蓝，白天车内强光下对比度足够。 */
+/** 浅色：暖白纸 + 墨黑字 + 深琥珀，白天车内强光下依然清晰。 */
 val LightAppPalette = AppPalette(
     dark = false,
-    background = Color(0xFFF6F7F9),
+    background = Color(0xFFF5F4F1),
     panel = Color(0xFFFFFFFF),
-    outline = Color(0xFFE4E7EC),
-    accent = Color(0xFF2F5BFF),
-    secondary = Color(0xFF0E9384),
-    success = Color(0xFF12805C),
-    warning = Color(0xFFB54708),
+    outline = Color(0xFFD9D7D2),
+    accent = Color(0xFFB45309),
+    secondary = Color(0xFF4A5563),
+    success = Color(0xFF12795A),
+    warning = Color(0xFF9A5806),
     error = Color(0xFFB42318),
-    text = Color(0xFF0F1115),
-    secondaryText = Color(0xFF667085),
+    text = Color(0xFF0C0D0E),
+    secondaryText = Color(0xFF6B7076),
     onAccent = Color(0xFFFFFFFF),
-    inset = Color(0xFFEFF1F5),
-    navigation = Color(0xF7FFFFFF),
+    inset = Color(0xFFEFEEEA),
+    navigation = Color(0xFFFCFBF9),
     scrim = Color(0x99000000),
+    grid = Color(0xFFE7E5E0),
 )
 
 val LocalAppPalette = staticCompositionLocalOf { DarkAppPalette }
@@ -114,3 +118,7 @@ val SurfaceNavBar: Color
 
 val ScrimDeepSpace: Color
     @Composable @ReadOnlyComposable get() = LocalAppPalette.current.scrim
+
+/** 背景刻度线颜色。 */
+val GridLine: Color
+    @Composable @ReadOnlyComposable get() = LocalAppPalette.current.grid

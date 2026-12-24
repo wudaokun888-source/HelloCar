@@ -17,6 +17,8 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -252,7 +254,6 @@ class MainActivity : ComponentActivity() {
 private enum class AppTab(@androidx.annotation.StringRes val title: Int, val icon: ImageVector) {
     Home(R.string.phone_home, Icons.Rounded.Home),
     Settings(R.string.phone_settings, Icons.Rounded.Settings),
-    Diagnostics(R.string.phone_diagnostics, Icons.Rounded.BugReport),
     About(R.string.phone_about, Icons.Rounded.Info),
 }
 
@@ -290,6 +291,8 @@ private fun MainContent(projectionHomeRequest: Int, onStart: () -> Unit, systemP
         currentLink is LinkState.Stopping
     val visibleConnectionAttempt = snapshot.connectionAttemptId
     var tabIndex by rememberSaveable { mutableIntStateOf(0) }
+    // 诊断不再占底栏，改为从「关于」进入；true 时在关于页位置显示诊断内容
+    var aboutShowsDiagnostics by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(projectionHomeRequest) {
         if (projectionHomeRequest > 0) tabIndex = AppTab.Home.ordinal
     }
@@ -439,17 +442,32 @@ private fun MainContent(projectionHomeRequest: Int, onStart: () -> Unit, systemP
                                         linkConnected = projectionBusy,
                                     )
 
-                                    AppTab.Diagnostics -> DiagnosticsScreen(
-                                        logs = snapshot.recentLogs,
-                                        lastLogId = snapshot.lastLogId,
-                                        recording = snapshot.logRecording,
-                                        lastExportPath = snapshot.lastExportPath,
-                                        onToggleRecording = { HyperCarRepo.setLogRecording(it) },
-                                        onClearLogs = { HyperCarRepo.clearLogs() },
-                                        onExport = { HyperCarRepo.exportLogs() },
-                                    )
-
-                                    AppTab.About -> AboutScreen()
+                                    AppTab.About -> if (aboutShowsDiagnostics) {
+                                        Column(Modifier.fillMaxSize()) {
+                                            Row(
+                                                Modifier
+                                                    .fillMaxWidth()
+                                                    .clickable { aboutShowsDiagnostics = false }
+                                                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                Text(
+                                                    text = "← " + stringResource(R.string.phone_about),
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    color = ElectricCyan,
+                                                )
+                                            }
+                                            DiagnosticsScreen(
+                                                logs = snapshot.recentLogs,
+                                                lastLogId = snapshot.lastLogId,
+                                                recording = snapshot.logRecording,
+                                                lastExportPath = snapshot.lastExportPath,
+                                                onToggleRecording = { HyperCarRepo.setLogRecording(it) },
+                                                onClearLogs = { HyperCarRepo.clearLogs() },
+                                                onExport = { HyperCarRepo.exportLogs() },
+                                            )
+                                        }
+                                    } else AboutScreen(onOpenDiagnostics = { aboutShowsDiagnostics = true })
                                 }
                             }
                         }
@@ -460,7 +478,7 @@ private fun MainContent(projectionHomeRequest: Int, onStart: () -> Unit, systemP
         LiquidGlassNavBar(
             items = navItems,
             selectedIndex = tabIndex,
-            onSelect = { tabIndex = it },
+            onSelect = { tabIndex = it; aboutShowsDiagnostics = false },
             backdropLayer = backdropLayer,
             backdropOriginInRoot = backdropOriginInRoot,
             projectionBusy = projectionBusy,

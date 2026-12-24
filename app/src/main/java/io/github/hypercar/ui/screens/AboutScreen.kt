@@ -79,7 +79,10 @@ internal const val SPONSOR_URL = ""
  * 启动时的自动检查与弹窗仍在 MainActivity（与页面无关）。
  */
 @Composable
-fun AboutScreen(modifier: Modifier = Modifier) {
+fun AboutScreen(
+    modifier: Modifier = Modifier,
+    onOpenDiagnostics: (() -> Unit)? = null,
+) {
     val context = LocalContext.current
     val state by UpdateCenter.state.collectAsStateWithLifecycle()
     val checking = state is UpdateUiState.Checking
@@ -98,7 +101,7 @@ fun AboutScreen(modifier: Modifier = Modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
                 Modifier.size(72.dp)
-                    .clip(RoundedCornerShape(20.dp))
+                    .clip(RoundedCornerShape(3.dp))
                     .background(colorResource(R.color.ic_launcher_background)),
             ) {
                 // The launcher foreground includes adaptive-icon safe-area padding.
@@ -180,6 +183,27 @@ fun AboutScreen(modifier: Modifier = Modifier) {
                     onClick = { showSupportQr = true },
                     modifier = Modifier.fillMaxWidth(),
                 )
+            }
+        }
+
+        // ---- 诊断与日志（从底栏移到这里，避免主界面拥挤） ----
+        if (onOpenDiagnostics != null) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SectionLabel(text = "诊断与日志")
+                GlassPanel(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)) {
+                    Text(
+                        text = "查看实时运行日志、性能指标，导出日志排查问题。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary,
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    CapsuleButton(
+                        text = "打开诊断",
+                        onClick = onOpenDiagnostics,
+                        modifier = Modifier.fillMaxWidth(),
+                        filled = false,
+                    )
+                }
             }
         }
 

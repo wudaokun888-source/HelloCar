@@ -58,33 +58,28 @@ data class GlassSpecs(
  * 另一端收敛到中性色，避免「电竞味」的霓虹对撞。
  */
 private fun gradientsFor(p: AppPalette) = GradientSpecs(
-    accent = Brush.verticalGradient(
-        listOf(p.accent, p.accent.copy(alpha = 0.86f)),
-    ),
-    heroIdle = Brush.linearGradient(
-        listOf(p.inset, p.panel.copy(alpha = if (p.dark) 0.92f else 1f)),
-    ),
+    // 工业风：不使用渐变，全部拍成纯色，避免任何「玻璃/霓虹」观感
+    accent = Brush.linearGradient(listOf(p.accent, p.accent)),
+    heroIdle = Brush.linearGradient(listOf(p.panel, p.panel)),
     heroNegotiating = Brush.linearGradient(
-        listOf(p.accent.copy(alpha = 0.92f), p.accent.copy(alpha = 0.62f)),
+        listOf(p.accent.copy(alpha = 0.16f), p.accent.copy(alpha = 0.16f)),
     ),
     heroConnected = Brush.linearGradient(
-        listOf(p.success, p.secondary.copy(alpha = 0.88f)),
+        listOf(p.success.copy(alpha = 0.14f), p.success.copy(alpha = 0.14f)),
     ),
     heroFailed = Brush.linearGradient(
-        listOf(p.error, p.error.copy(alpha = 0.72f)),
+        listOf(p.error.copy(alpha = 0.14f), p.error.copy(alpha = 0.14f)),
     ),
-    screenBase = Brush.verticalGradient(
-        if (p.dark) listOf(Color(0xFF0D0F13), p.background, Color(0xFF07080A))
-        else listOf(Color(0xFFFAFBFC), p.background, Color(0xFFEFF1F5)),
-    ),
+    screenBase = Brush.linearGradient(listOf(p.background, p.background)),
 )
 
 private fun glassFor(p: AppPalette) = GlassSpecs(
-    panelTint = if (p.dark) Color(0xB316181D) else Color(0xE6FFFFFF),
-    strokeColor = p.outline.copy(alpha = if (p.dark) 0.9f else 1f),
+    panelTint = p.panel,
+    strokeColor = p.outline,
+    strokeWidth = 1.dp,
     glowColor = p.accent,
     scrimColor = p.scrim,
-    cornerRadius = if (p.dark) 24.dp else 22.dp,
+    cornerRadius = 3.dp,
 )
 
 val LocalGradients = staticCompositionLocalOf { gradientsFor(DarkAppPalette) }
@@ -146,29 +141,38 @@ fun HyperCarTheme(
 }
 
 /**
- * 背景：一层中性渐变 + 两团极低透明度色雾（靛蓝、青瓷），
- * 让纯色底有纵深但不抢内容。
+ * 背景：哑光纯色底 + 6dp 刻度网格 + 顶部一条琥珀刻度线，
+ * 用工程网格替代原来的色雾渐变，与玻璃拟态彻底切割。
  */
 @Composable
 fun HyperCarBackground(modifier: Modifier = Modifier) {
-    val base = LocalGradients.current.screenBase
     val p = LocalAppPalette.current
     Canvas(modifier = modifier.fillMaxSize()) {
-        drawRect(base)
-        drawRect(
-            Brush.radialGradient(
-                listOf(p.accent.copy(alpha = if (p.dark) 0.08f else 0.045f), Color.Transparent),
-                center = Offset(size.width * 0.88f, -size.height * 0.04f),
-                radius = size.width * 0.92f,
-            ),
-        )
-        drawRect(
-            Brush.radialGradient(
-                listOf(p.secondary.copy(alpha = if (p.dark) 0.06f else 0.03f), Color.Transparent),
-                center = Offset(-size.width * 0.06f, size.height * 1.02f),
-                radius = size.width * 0.98f,
-            ),
-        )
+        drawRect(p.background)
+        val step = 28.dp.toPx()
+        val line = p.grid
+        var y = 0f
+        while (y < size.height) {
+            drawLine(line, Offset(0f, y), Offset(size.width, y), strokeWidth = 1f)
+            y += step
+        }
+        var x = 0f
+        while (x < size.width) {
+            drawLine(line.copy(alpha = line.alpha * 0.55f), Offset(x, 0f), Offset(x, size.height), strokeWidth = 1f)
+            x += step
+        }
+        // 顶部刻度短竖线：仪表盘观感
+        val tick = 12.dp.toPx()
+        val tickStep = 14.dp.toPx()
+        var tx = 0f
+        while (tx < size.width) {
+            drawLine(
+                p.accent.copy(alpha = if (p.dark) 0.18f else 0.12f),
+                Offset(tx, 0f),
+                Offset(tx, tick),
+                strokeWidth = 1f,
+            )
+            tx += tickStep
+        }
     }
 }
-
