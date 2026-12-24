@@ -82,8 +82,10 @@ android {
             // R8 压缩：不开的话 Compose/图标库/Shizuku 全量进 dex（实测 41.9MB、
             // dex 占 40.3MB），开完通常能砍到一半以下。JNI 回调接口必须配 keep 规则
             // （见 proguard-rules.pro，否则 Rust 侧按名回调会被 R8 改名/裁掉）。
-            isMinifyEnabled = true
-            isShrinkResources = true
+            // 云主机 4GB 跑 R8 会 GC 抖动到编不完；测试包用 -Phellocar.noShrink=true 跳过压缩
+            val shrink = providers.gradleProperty("hellocar.noShrink").orNull != "true"
+            isMinifyEnabled = shrink
+            isShrinkResources = shrink
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             if (rootProject.file("keystore.properties").exists()) {
                 signingConfig = signingConfigs.getByName("release")

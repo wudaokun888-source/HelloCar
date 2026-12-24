@@ -67,28 +67,8 @@ internal fun GlassLightSource(lights: Shader?, frosted: Boolean, content: @Compo
  * the page's content layer here: it already contains the panels and their text. */
 @Composable
 internal fun GlassLighting(content: @Composable () -> Unit) {
-    val dark = LocalAppPalette.current.dark
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val width = constraints.maxWidth.toFloat()
-        val height = constraints.maxHeight.toFloat()
-        val lights = remember(width, height, dark) {
-            fun light(x: Float, y: Float, radius: Float, color: Int) = RadialGradient(
-                x * width, y * height, (radius * minOf(width, height)).coerceAtLeast(1f),
-                color, color and 0x00ffffff, Shader.TileMode.CLAMP,
-            )
-            ComposeShader(
-                ComposeShader(
-                    light(0.04f, 0.12f, 0.88f, if (dark) 0x38105DCC else 0x594CB7FF),
-                    light(0.98f, 0.45f, 0.78f, if (dark) 0x404F34BB else 0x489A85FF),
-                    PorterDuff.Mode.SRC_OVER,
-                ),
-                light(0.12f, 0.88f, 0.82f, if (dark) 0x2913AAAD else 0x452DDACB),
-                PorterDuff.Mode.SRC_OVER,
-            )
-        }
-        Box(Modifier.fillMaxSize().background(remember(lights) { ShaderBrush(lights) }))
-        GlassLightSource(lights, frosted = false, content)
-    }
+    // 新视觉不用柔光与折射：底色由 HyperCarBackground 铺平，这里只保留原来的组合结构。
+    GlassLightSource(null, frosted = false, content)
 }
 
 @RequiresApi(33)
