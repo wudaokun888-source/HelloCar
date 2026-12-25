@@ -103,7 +103,7 @@ internal class UpdateChecks {
 
 object UpdateCenter {
 
-    private const val API = "https://api.github.com/repos/wudaokun-rgb/hellocar/releases/latest"
+    private const val API = "https://api.github.com/repos/wudaokun888-source/HelloCar/releases/latest"
     private const val PREFS = "hypercar_update"
     private const val KEY_LAST_CHECK = "last_auto_check_at"
     private const val KEY_DISMISSED = "dismissed_tag"
@@ -235,7 +235,7 @@ object UpdateCenter {
     internal fun releaseAsset(tag: String, size: Long, hash: String?): ReleaseInfo? {
         if (!tag.matches(Regex("""[vV]?\d+(\.\d+){1,4}"""))) return null
         val version = tag.trimStart('v', 'V')
-        val base = "https://github.com/wudaokun-rgb/hellocar/releases"
+        val base = "https://github.com/wudaokun888-source/HelloCar/releases"
         val name = "HelloCar-$version-release.apk"
         val url = "$base/download/$tag/$name"
         return ReleaseInfo(tag, version, "", "$base/tag/$tag", url, size, "", hash, mirrorsFor(url))

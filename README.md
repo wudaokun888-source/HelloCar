@@ -5,7 +5,7 @@ Android 手机通过无线 CarPlay 把画面投到车机上的自用版本。
 
 - 作者：凯迪小拉克
 - 抖音号：Cadillac.Club
-- 版本：1.0.0.4（versionCode 10812）
+- 版本：1.0.0.33（versionCode 10841）
 - 平台：Android 12+（minSdk 31），arm64-v8a
 
 ## 特性
@@ -17,7 +17,7 @@ Android 手机通过无线 CarPlay 把画面投到车机上的自用版本。
 - 顶部品牌条：强调色竖条 + 无衬线字标 + 胶囊状态标签
 - 渐变与玻璃：低饱和单向斜切渐变，玻璃圆角 22–24dp，描边统一走 outline 语义色
 - 应用图标：浅灰渐变底 + 石墨色车形剪影 + 底部一道品牌蓝线，含自适应与单色层
-- 关于页：作者 凯迪小拉克 / 抖音号 Cadillac.Club / github.com/wudaokun-rgb/hellocar
+- 关于页：作者 凯迪小拉克 / 抖音号 Cadillac.Club / github.com/wudaokun888-source/HelloCar
 - 更新检查、车机档案源、问题反馈：全部指向本仓库
 - 签名：自有 keystore（CN=HelloCar）
 

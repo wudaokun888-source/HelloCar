@@ -68,7 +68,7 @@ import io.github.hypercar.update.UpdateDownloadService
 import io.github.hypercar.ui.openUpdateBrowser
 
 internal const val SUPPORT_EMAIL = "Cadillac.Club"
-internal const val PROJECT_URL = "https://github.com/wudaokun-rgb/hellocar"
+internal const val PROJECT_URL = "https://github.com/wudaokun888-source/HelloCar"
 /** 赞赏主页（爱发电等）。留空则只显示赞赏码，不显示网页入口。 */
 internal const val SPONSOR_URL = ""
 
@@ -161,7 +161,7 @@ fun AboutScreen(
                 }
                 InfoRow(
                     label = stringResource(R.string.phone_source_repository),
-                    value = "github.com/wudaokun-rgb/hellocar",
+                    value = "github.com/wudaokun888-source/HelloCar",
                     onClick = { openUrl(context, PROJECT_URL) },
                 )
                 InfoRow(label = stringResource(R.string.phone_update_source), value = "GitHub Releases")
