@@ -216,7 +216,7 @@ async fn ccnc_fixture() -> (Fixture, impl Fn(), mpsc::UnboundedReceiver<MainComm
     session.params.pipeline.lock().observe_main_sender(None);
     let mut modes = Modes::ccnc_initial(&session.info, true);
     modes.set_receiver_profile("hyundai_ccnc");
-    modes.claim_ccnc_screen();
+    let _ = modes.claim_ccnc_screen(false);
     *session.resource.modes.lock() = modes;
     session.control.bind_modes(session.resource.modes.clone());
     session.control.buffered_ownership.publish_with_gate(&session.resource.owned, false);
@@ -1219,7 +1219,7 @@ async fn mgu_duplex_without_control_port(compat: bool) {
             mic.send_to(&packet, ("127.0.0.1", mic_port)).await.unwrap();
         }
     });
-    let leases = tokio::spawn(async move {
+    let mut leases = tokio::spawn(async move {
         let mut count = 0;
         loop {
             let len = phone_out.read_u16().await.unwrap();
@@ -1234,20 +1234,37 @@ async fn mgu_duplex_without_control_port(compat: bool) {
     let control = fixture.controller.session.control.clone();
     let pipeline = fixture.controller.session.params.pipeline.clone();
     let feedback = tokio::spawn(async move { crate::airplay::run_feedback(&control, None, &pipeline, false).await });
-    for i in 0..3 {
-        let (request, _) = fixture.request("feedback").await;
+    // A scheduling gap >350 ms invalidates pre-gap duplex evidence. Keep the
+    // receiver answering real feedback polls while a fresh window builds.
+    let origin = crate::call_audio::receipt_clock();
+    let mut polls = Vec::new();
+    let receipt = loop {
+        let (request, _) = tokio::select! {
+            biased;
+            result = &mut leases => break Some(result.unwrap()),
+            request = fixture.request("feedback") => request,
+        };
+        let elapsed = crate::call_audio::receipt_clock() - origin;
+        polls.push(elapsed);
+        let samples = (elapsed.as_nanos() * 24_000 / 1_000_000_000) as i64;
         fixture.ack(&request, Some(Value::dict(vec![("streams", Value::array(vec![Value::dict(vec![
             ("type", Value::int(100)), ("streamConnectionID", Value::int(id)), ("sr", Value::int(24_000)),
-            ("sampleTime", Value::int(i * 24_000)), ("timestampRawNs", Value::int((i + 1) * 1_000_000_000)),
+            ("sampleTime", Value::int(samples)), ("timestampRawNs", Value::int(elapsed.as_nanos() as i64)),
         ])]))]))).await;
-    }
+        if polls.len() == if compat { 6 } else { 3 } {
+            break tokio::time::timeout(Duration::from_millis(500), &mut leases).await.ok().map(Result::unwrap);
+        }
+    };
     if compat {
-        let (mic_packets, deadline, _) = tokio::time::timeout(Duration::from_secs(1), leases).await.unwrap().unwrap();
+        let (mic_packets, deadline, _) = receipt.unwrap_or_else(|| panic!("no mute lease, feedback times: {polls:?}"));
+        assert!(polls.len() >= 3, "early mute, feedback times: {polls:?}");
         assert!(mic_packets > 100);
-        assert!(deadline > crate::timing::monotonic_nanos() / 1_000_000);
+        assert_ne!(deadline & crate::call_audio::COMPAT_RECEIPT, 0);
+        let deadline = deadline & !crate::call_audio::COMPAT_RECEIPT;
+        let now = crate::timing::monotonic_nanos() / 1_000_000;
+        assert!(deadline > now && deadline <= now + 350);
     } else {
-        tokio::time::sleep(Duration::from_millis(300)).await;
-        assert!(!leases.is_finished(), "default policy must keep handset audio");
+        assert!(receipt.is_none(), "default policy must keep handset audio");
         leases.abort();
     }
     pump.abort();
@@ -1644,9 +1661,12 @@ async fn telephony_bridges_authenticated_pcm_both_ways_and_restores_original_med
     let (idle, body) = fixture.request("modesChanged").await;
     assert_eq!(body.get("params").unwrap().get("appStates").unwrap().as_array().unwrap()[1]
         .get("entity").and_then(Value::as_int), Some(0));
+    assert!(*fixture.controller.stop.call_pending.borrow(), "keep priority through phone clear acknowledgement");
     fixture.ack(&idle, None).await;
     assert!(tokio::time::timeout(Duration::from_millis(50), fixture.peer.read_u8()).await.is_err(),
         "a receiver Take must leave control open and defer main media SETUP until the grant returns");
+    assert!(!*fixture.controller.stop.call_pending.borrow(), "the ended call must not block a speech borrow");
+    assert!(fixture.controller.stop.main_transition.lock().await.call_media_paused);
     // Keep the car's permanent grant. A speech reply can still borrow it temporarily.
     fixture.source(Kind::Speech);
     let (borrow, _) = fixture.request("modesChanged").await;

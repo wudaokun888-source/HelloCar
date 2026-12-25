@@ -27,9 +27,12 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
@@ -58,25 +61,33 @@ import io.github.hypercar.ui.theme.TextSecondary
 @Composable
 internal fun CarUiSection() {
     val context = LocalContext.current
-    val maps = remember { MapApps.installed(context) }
-    val musicApps = remember { MusicApps.installed(context) }
+    val loadedMaps by produceState<List<MapProvider>?>(null, context) {
+        value = withContext(Dispatchers.IO) { MapApps.installed(context) }
+    }
+    val loadedMusicApps by produceState<List<MusicApps.Entry>?>(null, context) {
+        value = withContext(Dispatchers.IO) { MusicApps.installed(context) }
+    }
+    val maps = loadedMaps.orEmpty()
+    val musicApps = loadedMusicApps.orEmpty()
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SectionLabel(text = stringResource(R.string.phone_default_apps))
         GlassPanel(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)) {
-            Text(stringResource(R.string.car_default_map), style = MaterialTheme.typography.bodySmall, color = TextSecondary)
-            Spacer(Modifier.height(6.dp))
-            if (maps.isEmpty()) {
+            Text(stringResource(R.string.car_default_map), style = MaterialTheme.typography.titleSmall, color = TextPrimary)
+            Spacer(Modifier.height(8.dp))
+            if (loadedMaps == null) {
+                Text(stringResource(R.string.phone_loading_installed_apps), style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+            } else if (maps.isEmpty()) {
                 Text(stringResource(R.string.car_map_install), style = MaterialTheme.typography.bodySmall, color = TextSecondary)
             } else {
                 AdaptiveChoiceGroup(
+                    hint = if (MapApps.resolve(CarUiSettings.savedMap, maps) == MapProvider.AMAP_AUTO)
+                        stringResource(R.string.car_amap_auto_hint) else null,
                     options = maps.map { it to stringResource(it.labelRes) },
                     selected = MapApps.resolve(CarUiSettings.savedMap, maps) ?: CarUiSettings.savedMap,
                     onSelect = { CarUiSettings.updateDefaultMap(it, fromPhone = true) },
-                    labelStyle = MaterialTheme.typography.labelMedium,
                 )
             }
             if (MapApps.resolve(CarUiSettings.savedMap, maps) == MapProvider.AMAP_AUTO) {
-                Text(stringResource(R.string.car_amap_auto_hint), style = MaterialTheme.typography.bodySmall, color = TextSecondary)
                 SwitchRow(
                     title = stringResource(R.string.phone_amap_auto_gps),
                     subtitle = stringResource(R.string.phone_amap_auto_gps_hint),
@@ -85,12 +96,15 @@ internal fun CarUiSection() {
                 )
             }
             if (CarUiSettings.savedMap != CarUiSettings.defaultMap) {
+                Spacer(Modifier.height(8.dp))
                 Text(stringResource(R.string.phone_car_map_pending), style = MaterialTheme.typography.bodySmall, color = TextSecondary)
             }
-            Spacer(Modifier.height(10.dp))
-            Text(stringResource(R.string.car_default_music), style = MaterialTheme.typography.bodySmall, color = TextSecondary)
-            Spacer(Modifier.height(6.dp))
-            if (musicApps.isEmpty()) {
+            Spacer(Modifier.height(12.dp))
+            Text(stringResource(R.string.car_default_music), style = MaterialTheme.typography.titleSmall, color = TextPrimary)
+            Spacer(Modifier.height(8.dp))
+            if (loadedMusicApps == null) {
+                Text(stringResource(R.string.phone_loading_installed_apps), style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+            } else if (musicApps.isEmpty()) {
                 Text(stringResource(R.string.car_no_music_apps), style = MaterialTheme.typography.bodySmall, color = TextSecondary)
             } else {
                 var choosingMusic by rememberSaveable { mutableStateOf(false) }
@@ -166,7 +180,6 @@ private fun MusicCardSettings(musicApps: List<MusicApps.Entry>) {
             if (mode == MusicCardMode.PROJECTION) choosingApp = true
             else CarUiSettings.updateMusicCardMode(mode)
         },
-        labelStyle = MaterialTheme.typography.labelMedium,
     )
     val projecting = CarUiSettings.musicCardMode == MusicCardMode.PROJECTION
     if (!projecting && !choosingApp) return
@@ -175,7 +188,7 @@ private fun MusicCardSettings(musicApps: List<MusicApps.Entry>) {
     val selected = CarUiSettings.musicCardProjectionPackage
     val follow = stringResource(R.string.car_music_follow)
     if (projecting) {
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(8.dp))
         SelectedAppRow(apps, selected, follow) { choosingApp = true }
     }
     if (choosingApp) {
@@ -209,19 +222,35 @@ private fun SelectedAppRow(
         current != null -> current.label
         else -> stringResource(R.string.phone_app_currently_unavailable)
     }
+    SettingsSelectionRow(value = label, onClick = onClick) {
+        current?.icon?.let { Image(it.asImageBitmap(), null, Modifier.size(26.dp)) }
+    }
+}
+
+@Composable
+internal fun SettingsSelectionRow(
+    value: String,
+    onClick: () -> Unit,
+    caption: String? = null,
+    leading: (@Composable () -> Unit)? = null,
+) {
     Row(
         Modifier.fillMaxWidth().liquidSurface(14.dp, SurfaceInset, StrokeGlass)
             .clickable(role = Role.Button, onClick = onClick)
             .heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        current?.icon?.let { Image(it.asImageBitmap(), null, Modifier.size(26.dp)) }
-        Text(
-            label,
-            Modifier.weight(1f), color = TextPrimary, style = MaterialTheme.typography.bodyMedium,
-            maxLines = 1, overflow = TextOverflow.Ellipsis,
-        )
+        leading?.invoke()
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (caption != null) {
+                Text(caption, color = TextSecondary, style = MaterialTheme.typography.bodySmall)
+            }
+            Text(
+                value, color = TextPrimary, style = MaterialTheme.typography.bodyMedium,
+                maxLines = 2, overflow = TextOverflow.Ellipsis,
+            )
+        }
         Icon(Icons.Rounded.ArrowDropDown, contentDescription = null, tint = TextSecondary)
     }
 }

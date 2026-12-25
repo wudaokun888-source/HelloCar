@@ -186,6 +186,13 @@
     <string name="phone_exported_to">"已导出 "</string>
     <string name="phone_no_logs_yet">"暂无日志"</string>
     <string name="phone_empty_log_hint">"连接一次车机后，这里会显示完整链路轨迹"</string>
+    <string name="phone_log_search_placeholder">"搜索关键词（如 AUDIO、IAP2、ERROR）"</string>
+    <string name="phone_log_filter_all">"全部"</string>
+    <string name="phone_log_filter_error">"错误"</string>
+    <string name="phone_log_filter_warn">"警告"</string>
+    <string name="phone_log_no_matches">"没有匹配的日志"</string>
+    <string name="phone_log_line_copied">"已复制该条日志"</string>
+    <string name="phone_log_scroll_top">"回到最新日志"</string>
     <string name="phone_current_projection_target">"当前投屏目标"</string>
     <string name="phone_disconnect_to_change_target">"结束当前会话后可切换投屏目标。"</string>
     <string name="phone_use">"使用 %1$s"</string>
@@ -538,4 +545,9 @@
     <string name="phone_car_ui">车机界面</string>
     <string name="phone_car_ui_summary">默认应用、音乐卡、自定义投屏应用和语音助手</string>
     <string name="phone_default_apps">默认应用</string>
+    <string name="phone_instrument_music">仪表音乐</string>
+    <string name="phone_instrument_music_hint">需车机订阅歌曲信息。歌词模式显示当前歌词和歌名，混合模式显示歌名和当前歌词。中控可能同步变化，无歌词时恢复歌名和歌手。断开后可修改。</string>
+    <string name="phone_instrument_standard">标准</string>
+    <string name="phone_instrument_lyrics">歌词</string>
+    <string name="phone_instrument_mixed">混合</string>
 </resources>
