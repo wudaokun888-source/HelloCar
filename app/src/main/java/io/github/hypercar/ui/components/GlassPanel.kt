@@ -23,6 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -97,6 +98,7 @@ fun CapsuleButton(
     borderColor: Color = ElectricCyan,
     leadingIcon: ImageVector? = null,
     horizontalPadding: Dp = 16.dp,
+    textStyle: TextStyle? = null,
 ) {
     val palette = LocalAppPalette.current
     val resolvedContent = if (contentColor == Color.Unspecified) {
@@ -130,7 +132,7 @@ fun CapsuleButton(
         }
         Text(
             text = text,
-            style = MaterialTheme.typography.labelLarge.copy(
+            style = textStyle ?: MaterialTheme.typography.labelLarge.copy(
                 fontWeight = FontWeight.SemiBold,
                 letterSpacing = 0.6.sp,
             ),
