@@ -54,24 +54,25 @@ impl Flow {
 pub(crate) struct CallMute {
     id: i64,
     rate: u32,
+    format: i64,
     tx: Flow,
     rx: Flow,
     clock: Option<(Duration, u32)>,
     advances: u8,
-    issued: Option<Duration>,
+    issued_until: Option<Duration>,
     stopped: bool,
 }
 
 impl CallMute {
-    pub(crate) fn new(id: i64, rate: u32) -> Self {
-        Self { id, rate, tx: Flow::default(), rx: Flow::default(), clock: None,
-            advances: 0, issued: None, stopped: false }
+    pub(crate) fn new(id: i64, rate: u32, format: i64) -> Self {
+        Self { id, rate, format, tx: Flow::default(), rx: Flow::default(), clock: None,
+            advances: 0, issued_until: None, stopped: false }
     }
 
     fn reset(&mut self) {
         self.clock = None;
         self.advances = 0;
-        if self.issued.is_some() && !self.stopped {
+        if self.issued_until.is_some() && !self.stopped {
             self.stopped = true;
             crate::emit_log(&format!("CALL-AUDIO: compat stream={} evidence lost; expire handset mute", self.id));
         }
@@ -92,12 +93,18 @@ impl CallMute {
     pub(crate) fn microphone(&mut self, now: Duration) -> Option<Duration> {
         self.check(now);
         self.rx.push(now);
-        if self.stopped || self.advances < 2 ||
-            self.issued.is_some_and(|last| now < last + Duration::from_millis(200)) { return None; }
+        if self.stopped || self.advances < 2 { return None; }
+        // No callback can revoke an in-flight receipt when both RTP directions
+        // stop. Bound it by the older packet, including time spent in the IPC queue.
         let until = (self.clock?.0 + FEEDBACK_GAP)
-            .min(self.tx.last?.min(now) + Duration::from_millis(650));
+            .min(self.tx.last?.min(now) + FLOW_GAP);
         if until <= now + Duration::from_millis(100) { return None; }
-        if self.issued.replace(now).is_none() {
+        // A delayed downlink can leave less than one renewal interval on a
+        // receipt. Refresh as soon as fresh evidence is available in that case.
+        if self.issued_until.is_some_and(|last| until <= last || last > now + Duration::from_millis(200)) {
+            return None;
+        }
+        if self.issued_until.replace(until).is_none() {
             crate::emit_log(&format!("CALL-AUDIO: compat stream={} duplex active sampleTime advancing; temporary handset mute requested, playback unconfirmed", self.id));
         }
         Some(until)
@@ -114,8 +121,8 @@ impl CallMute {
     fn feedback(&mut self, started: Duration, now: Duration, rows: &[Value]) {
         self.check(now);
         if self.stopped { return; }
-        let sample = crate::audio_diagnostics::call_sample(rows, self.id, self.rate);
-        let Some(sample) = sample.filter(|_| now.saturating_sub(started) <= Duration::from_millis(600)
+        let sample = crate::audio_diagnostics::call_sample(rows, self.id, self.rate, self.format);
+        let Some(sample) = sample.filter(|_| now.checked_sub(started).is_some_and(|age| age <= Duration::from_millis(600))
             && self.tx.fresh(now) && self.rx.fresh(now)
             && self.tx.since.max(self.rx.since) <= started) else { return self.reset(); };
         if let Some((last, before)) = self.clock {
@@ -148,7 +155,7 @@ mod tests {
     }
 
     fn ready() -> CallMute {
-        let mut state = CallMute::new(7, 24_000);
+        let mut state = CallMute::new(7, 24_000, 1 << 6);
         for t in (0..=3000).step_by(20) {
             assert_eq!(tick(&mut state, t), None);
             if t > 0 && t % 1000 == 0 {
@@ -174,7 +181,7 @@ mod tests {
         let first = Arc::new(Mutex::new(ready()));
         target.bind(&first);
         let old = target.snapshot().unwrap();
-        let second = Arc::new(Mutex::new(CallMute::new(7, 24_000)));
+        let second = Arc::new(Mutex::new(CallMute::new(7, 24_000, 1 << 6)));
         target.bind(&second);
         assert!(target.current(&old).is_none());
         assert!(tick(&mut second.lock(), 3020).is_none());
@@ -183,6 +190,88 @@ mod tests {
         drop(second);
         assert!(target.current(&current).is_none());
         assert!(target.snapshot().is_none());
+    }
+
+    #[test]
+    fn duplex_gap_before_first_lease_requires_fresh_feedback_but_can_recover() {
+        for gap in [350, 351, 450] {
+            let mut state = CallMute::new(7, 24_000, 1 << 6);
+            for t in (0..=2000).step_by(20) {
+                assert!(tick(&mut state, t).is_none());
+                if t == 1000 || t == 2000 {
+                    state.feedback(ms(t), ms(t), &[row(7, t as i64 * 24)]);
+                }
+            }
+            assert!(tick(&mut state, 2000 + gap).is_none());
+            let eligible_at = if gap == 350 { 3000 } else { 5000 };
+            for t in (2460..=eligible_at).step_by(20) {
+                assert!(tick(&mut state, t).is_none(), "gap={gap} t={t}");
+                if t % 1000 == 0 {
+                    state.feedback(ms(t), ms(t), &[row(7, t as i64 * 24)]);
+                }
+            }
+            assert!(tick(&mut state, eligible_at + 20).is_some());
+        }
+    }
+
+    #[test]
+    fn duplex_gap_after_first_lease_prevents_rearming_even_with_new_feedback() {
+        let mut state = ready();
+        let expiry = tick(&mut state, 3020).unwrap();
+        assert_eq!(expiry, ms(3370));
+        for t in (3480..=7020).step_by(20) {
+            assert!(tick(&mut state, t).is_none());
+            if t % 1000 == 0 {
+                state.feedback(ms(t), ms(t), &[row(7, t as i64 * 24)]);
+            }
+        }
+    }
+
+    #[test]
+    fn short_downlink_jitter_does_not_throttle_the_next_full_receipt() {
+        let mut state = ready();
+        assert_eq!(state.microphone(ms(3220)), Some(ms(3350)));
+        assert_eq!(state.microphone(ms(3240)), None);
+        assert_eq!(tick(&mut state, 3260), Some(ms(3610)));
+        assert_eq!(tick(&mut state, 3280), None);
+    }
+
+    #[test]
+    fn lease_cannot_outlive_either_direction_or_restart_after_one_sided_loss() {
+        for lost_tx in [true, false] {
+            let mut state = ready();
+            assert_eq!(tick(&mut state, 3020), Some(ms(3370)));
+            for t in (3040..=4000).step_by(20) {
+                if lost_tx {
+                    assert!(state.microphone(ms(t)).is_none_or(|deadline| deadline <= ms(3370)));
+                } else {
+                    state.sent(ms(t));
+                }
+            }
+            assert!(tick(&mut state, 4020).is_none());
+            state.feedback(ms(4000), ms(4040), &[row(7, 72000)]);
+            assert!(tick(&mut state, 4060).is_none());
+        }
+    }
+
+    #[test]
+    fn delayed_third_reply_cannot_issue_first_lease_or_bridge_a_flow_restart() {
+        for interrupted in [false, true] {
+            let mut state = CallMute::new(7, 24_000, 1 << 6);
+            for t in (0..=3000).step_by(20) {
+                assert!(tick(&mut state, t).is_none());
+                if t == 1000 || t == 2000 {
+                    state.feedback(ms(t), ms(t), &[row(7, t as i64 * 24)]);
+                }
+            }
+            let reply = if interrupted { 3400 } else { 3601 };
+            if !interrupted {
+                for t in (3020..=3600).step_by(20) { assert!(tick(&mut state, t).is_none()); }
+            }
+            assert!(tick(&mut state, reply).is_none());
+            state.feedback(ms(3000), ms(reply), &[row(7, 72000)]);
+            assert!(tick(&mut state, reply + 20).is_none());
+        }
     }
 
     #[test]
@@ -205,7 +294,7 @@ mod tests {
     fn short_leases_require_live_duplex_and_two_advances_and_expire_on_loss() {
         let mut state = ready();
         let expiry = tick(&mut state, 3020).unwrap();
-        assert!(expiry > ms(3020) && expiry <= ms(3670));
+        assert_eq!(expiry, ms(3370));
         for t in (3040..=5000).step_by(20) {
             if let Some(until) = tick(&mut state, t) { assert!(until <= ms(4800)); }
         }
@@ -235,9 +324,56 @@ mod tests {
     }
 
     #[test]
+    fn estimated_dac_rate_still_requires_duplex_and_two_advances() {
+        for (rate, bit) in [(16000, 4), (24000, 6), (44100, 11), (48000, 15)] {
+            let mut state = CallMute::new(7, rate, 1 << bit);
+            for t in (0..=3000).step_by(20) {
+                assert!(tick(&mut state, t).is_none());
+                if t > 0 && t % 1000 == 0 {
+                    let sr = f64::from(rate) + if t == 2000 { -0.25 } else { 0.25 };
+                    let stream = Value::dict(vec![("type", Value::int(100)), ("streamConnectionID", Value::int(7)),
+                        ("sr", Value::real(sr)), ("sampleRate", Value::int(rate.into())), ("audioFormat", Value::int(1 << bit)),
+                        ("sampleTime", Value::int((t as i64 / 1000 - 1) * i64::from(rate)))]);
+                    state.feedback(ms(t), ms(t), &[stream]);
+                }
+            }
+            assert!(tick(&mut state, 3020).is_some());
+            assert!(state.microphone(ms(3500)).is_none());
+        }
+    }
+
+    #[test]
+    fn estimated_rate_cannot_hide_a_different_call_format_or_stalled_clock() {
+        for wrong_format in [false, true] {
+            let mut state = CallMute::new(7, 44_100, 1 << 11);
+            for t in (0..=4000).step_by(20) {
+                assert!(tick(&mut state, t).is_none());
+                if t > 0 && t % 1000 == 0 {
+                    let row = Value::dict(vec![("type", Value::int(100)), ("streamConnectionID", Value::int(7)),
+                        ("audioFormat", Value::int(if wrong_format { 1 << 15 } else { 1 << 11 })),
+                        ("sr", Value::real(44100.25)), ("sampleTime", Value::int(if wrong_format { t as i64 * 44 } else { 0 }))]);
+                    state.feedback(ms(t), ms(t), &[row]);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn estimated_rate_tolerance_is_bounded_and_checks_each_alias() {
+        for key in ["sr", "sampleRate"] {
+            for (rate, ok) in [(23976.0, true), (24024.0, true), (23975.99, false), (24024.01, false),
+                (f64::NAN, false), (f64::INFINITY, false), (0.0, false)] {
+                let row = Value::dict(vec![("type", Value::int(100)), ("streamConnectionID", Value::int(7)),
+                    (key, Value::real(rate)), ("sampleTime", Value::int(512))]);
+                assert_eq!(crate::audio_diagnostics::call_sample(&[row], 7, 24000, 1 << 6).is_some(), ok, "{key} {rate}");
+            }
+        }
+    }
+
+    #[test]
     fn wrong_rate_or_media_cannot_confirm_the_call_and_late_feedback_cannot_rearm() {
         for (tag, value) in [("sampleRate", Value::int(48000)), ("audioType", Value::str("media")),
-                             ("status", Value::int(1))] {
+                             ("audioFormat", Value::int(1 << 29)), ("status", Value::int(1))] {
             let mut state = ready();
             for t in (3020..=4000).step_by(20) { tick(&mut state, t); }
             let stream = Value::dict(vec![("type", Value::int(100)), ("streamConnectionID", Value::int(7)),
