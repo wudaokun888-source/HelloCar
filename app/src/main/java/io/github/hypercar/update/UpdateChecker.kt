@@ -223,9 +223,12 @@ object UpdateCenter {
             (0 until assets.length()).asSequence().mapNotNull(assets::optJSONObject).toList()
         }.orEmpty()
         val wanted = expected.apkUrl?.substringAfterLast('/')
+        // 只认本仓库 releases/download/ 下的资产：外站链接一律不采信。
+        val owned = expected.pageUrl.substringBeforeLast("/tag/") + "/download/"
+        val usable = all.filter { it.optString("browser_download_url").startsWith(owned) }
         // 优先同名资产；名字被改过（HelloCar / HyperCar 前缀差异）时退回任意 .apk 附件。
-        val apk = all.firstOrNull { it.optString("name") == wanted }
-            ?: all.firstOrNull { it.optString("name").endsWith(".apk", ignoreCase = true) }
+        val apk = usable.firstOrNull { it.optString("name") == wanted }
+            ?: usable.firstOrNull { it.optString("name").endsWith(".apk", ignoreCase = true) }
         val url = apk?.optString("browser_download_url")?.takeIf { it.isNotBlank() }
         return expected.copy(notes = json.optString("body").trim(), publishedAt = json.optString("published_at"),
             apkUrl = url, apkSize = apk?.optLong("size") ?: 0L, apkMirrors = mirrorsFor(url),

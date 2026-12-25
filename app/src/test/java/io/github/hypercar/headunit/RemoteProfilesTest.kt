@@ -177,7 +177,7 @@ class RemoteProfilesTest {
     @Test fun currentSchemaAcceptsIntentionalOverrides() {
         val override = HeadUnitProfiles.BMW_ID85.copy(requireAirplayActivation = false)
         val merged = RemoteProfiles.merge(HeadUnitProfiles.builtin, listOf(override), RemoteProfiles.SCHEMA)
-        assertEquals(override, merged.first())
+        assertEquals(override, merged.first { it.id == override.id })
     }
 
     @Test fun oldVerificationCopyCannotHideTheCurrentResultOrChangeTransportOverrides() {

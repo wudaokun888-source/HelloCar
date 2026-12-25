@@ -73,7 +73,7 @@ CarLetter 接收端的音频处理见[音频](AUDIO.md)。
 
 ## 雪铁龙
 
-「雪铁龙 Citroën Visteon」适用于 [#332 反馈的 Visteon Crony 1.2](https://github.com/fw867/hypercar/issues/332)。可搜索 `CITROEN_CAR` 或 `Crony 1.2`。先在 HyperCar 启动连接，再从车机的 Apple CarPlay 菜单选择手机。手机仅监听蓝牙入站，保留 HFP/A2DP。协商到 iAP2 Control v1 时，首配和重连都在验证证书与挑战签名、发送 `0xAA05` 后才发送 `0x1D00`。未声明 `0x4301` 时仍可通过 `0x5703` 获取热点凭据，等待本轮 AirPlay 激活。端口未声明时回退到 7000。
+「雪铁龙 Citroën Visteon」适用于 [#332 反馈的 Visteon Crony 1.2](https://github.com/fw867/hypercar/issues/332)。可搜索 `CITROEN_CAR` 或 `Crony 1.2`。先在 HelloCar 启动连接，再从车机的 Apple CarPlay 菜单选择手机。手机仅监听蓝牙入站，保留 HFP/A2DP。协商到 iAP2 Control v1 时，首配和重连都在验证证书与挑战签名、发送 `0xAA05` 后才发送 `0x1D00`。未声明 `0x4301` 时仍可通过 `0x5703` 获取热点凭据，等待本轮 AirPlay 激活。端口未声明时回退到 7000。
 
 「雪铁龙 Citroën 通用」参考[凡尔赛 C5 X 的连接日志](https://github.com/fw867/hypercar/issues/122)。该样本的 Marelli CARLINE_1 车机通过 `0x5703` 提供热点凭据，随后发送控制邀请，并在 TCP 7000 上成功投屏。档案在同一轮连接中发送 CarPlay 可用性和传输标识，保留蓝牙配置文件。端口和音视频优先采用车机的有效声明，缺少控制端口时使用 7000。新档案标记为未实测，待验证冷启动能否一次连上，以及蓝牙通话后的媒体恢复。
 
@@ -87,7 +87,7 @@ CarLetter 接收端的音频处理见[音频](AUDIO.md)。
 
 林肯通用以航海家延锋伟世通 SYNC4 为蓝本。参考 iPhone 抓包，蓝牙握手中收到顺序完整的 `0x1D01`、`0xAA06`、`0xAA01` 或 `0xAA03` 时，最多等待 100 ms 让下一条业务帧携带 ACK。对端协商的确认期限更短时按该期限补发裸 ACK。重复包和序号缺口仍立即确认，发出 `0xAA05` 后恢复普通 ACK。收到 `0x5703` 后发送含有线和无线两组的 `0x4300`。车机声明支持 `0x4E0E` 时，紧随其后报告蓝牙和有线标识，再等 `0x4301`。端口和 IP 采用本轮声明，端口缺失时尝试 7000。ACK 时序仍待实车对照。 [林肯航海家抓包与反馈](https://github.com/fw867/hypercar/issues/221)
 
-入网可复用系统已连的同名热点，或使用系统局域网请求取得的句柄。Shizuku 可补查系统隐藏的 SSID。没有 Shizuku 时，如果已授予精确位置且系统位置已开启，HyperCar 还会通过系统网络回调核对当前唯一 Wi-Fi 句柄与本轮蓝牙公布的 SSID。收到地址并确认本轮凭据仍有效后才绑定。 [Android 网络回调说明](https://developer.android.com/reference/android/net/ConnectivityManager.NetworkCallback#FLAG_INCLUDE_LOCATION_INFO)
+入网可复用系统已连的同名热点，或使用系统局域网请求取得的句柄。Shizuku 可补查系统隐藏的 SSID。没有 Shizuku 时，如果已授予精确位置且系统位置已开启，HelloCar 还会通过系统网络回调核对当前唯一 Wi-Fi 句柄与本轮蓝牙公布的 SSID。收到地址并确认本轮凭据仍有效后才绑定。 [Android 网络回调说明](https://developer.android.com/reference/android/net/ConnectivityManager.NetworkCallback#FLAG_INCLUDE_LOCATION_INFO)
 
 林肯 Corsair（SYNC+ / 德赛西威，`lincoln_zephyr_inbound`）握手仍按 `generic`。它保留蓝牙、打开 `keepCallAudioProfile` 与 `dialOnCarBluetoothLink`：车机蓝牙连上时只断媒体音频，接打电话与方向盘按键走系统原生蓝牙（无需 Shizuku）；手机先等 8 秒让车机自己连入，仍不连入才敲一次门（每次连上最多 3 次），会话已在途时不再敲。2026-12-15 实车连续三轮点火后自动连入；12-18 复测确认车机只在开机时自己发起 CarPlay，其余时候需在车机上点一次 Apple CarPlay。车机在 0x1D01 与 mDNS 里自报型号 `Lincoln Zephyr`，实车是 Corsair，档案 id 沿用车机自报型号。加多宝苏曦适配。
 

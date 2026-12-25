@@ -24,9 +24,9 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 class UpdateCenterTest {
-    private val tag = "v0.1.0.690"
-    private val name = "HyperCar-0.1.0.690-release.apk"
-    private val url = "https://github.com/fw867/hypercar/releases/download/$tag/$name"
+    private val tag = "v1.0.0.99"
+    private val name = "HelloCar-1.0.0.99-release.apk"
+    private val url = "https://github.com/wudaokun888-source/HelloCar/releases/download/$tag/$name"
     private val hash = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
     private val asset = JSONObject().put("name", name).put("browser_download_url", url)
         .put("size", 3).put("digest", "sha256:$hash")
@@ -77,7 +77,7 @@ class UpdateCenterTest {
         val progress = mutableListOf<Int>()
         var attempts = 0
         try {
-            val apk = UpdateInstaller.fetch(dir, release, { responses[attempts++] },
+            val apk = UpdateInstaller.fetch(dir, release, listOf<() -> HttpURLConnection>({ responses[attempts++] }),
                 { it.readText() == "abc" }) { progress.add(it) }
             assertEquals(responses.size, attempts)
             assertEquals("abc", apk.readText())
@@ -148,7 +148,7 @@ class UpdateCenterTest {
         val waiting = mutableListOf<Int>()
         val resumed = Response(url, 206, "bc", "bytes 1-2/3")
         try {
-            val apk = UpdateInstaller.fetch(dir, info, open = {
+            val apk = UpdateInstaller.fetch(dir, info, opens = listOf<() -> HttpURLConnection>({
                 attempts.add(testScheduler.currentTime)
                 when (attempts.size) {
                     1 -> Response(url, 200, "a")
@@ -156,7 +156,7 @@ class UpdateCenterTest {
                     in 3..7 -> Response(url, 503, "")
                     else -> resumed
                 }
-            }, matches = { true }, waiting = { waiting.add(it) }) {}
+            }), matches = { true }, waiting = { waiting.add(it) }) {}
             assertEquals(listOf(0L, 2000L, 6000L, 14000L, 30000L, 62000L, 122000L, 182000L), attempts)
             assertEquals(List(7) { 33 }, waiting)
             assertEquals("bytes=1-", resumed.getRequestProperty("Range"))
@@ -172,10 +172,10 @@ class UpdateCenterTest {
         var attempts = 0
         try {
             val task = launch {
-                UpdateInstaller.fetch(dir, info, open = {
+                UpdateInstaller.fetch(dir, info, opens = listOf<() -> HttpURLConnection>({
                     attempts++
                     Response(url, 200, "a")
-                }, matches = { true }, waiting = { waiting.complete(Unit) }) {}
+                }), matches = { true }, waiting = { waiting.complete(Unit) }) {}
             }
             waiting.await()
             task.cancelAndJoin()
@@ -190,11 +190,11 @@ class UpdateCenterTest {
         val dir = Files.createTempDirectory("update-storage").toFile()
         try {
             val failure = runCatching {
-                UpdateInstaller.fetch(dir, info, open = {
+                UpdateInstaller.fetch(dir, info, opens = listOf<() -> HttpURLConnection>({
                     val part = dir.listFiles()!!.single()
                     check(part.delete() && part.mkdir())
                     Response(url, 200, "abc")
-                }, matches = { true }, waiting = { throw AssertionError("unexpected retry") }) {}
+                }), matches = { true }, waiting = { throw AssertionError("unexpected retry") }) {}
             }.exceptionOrNull()
             assertTrue(failure is java.io.IOException)
         } finally {
@@ -208,11 +208,11 @@ class UpdateCenterTest {
             for (code in listOf(403, 404, 501, null)) {
                 var attempts = 0
                 val failure = runCatching {
-                    UpdateInstaller.fetch(dir, info, open = {
+                    UpdateInstaller.fetch(dir, info, opens = listOf<() -> HttpURLConnection>({
                         attempts++
                         if (code == null) throw javax.net.ssl.SSLHandshakeException("certificate")
                         Response(url, code, "")
-                    }, matches = { true }, waiting = { throw AssertionError("unexpected retry") }) {}
+                    }), matches = { true }, waiting = { throw AssertionError("unexpected retry") }) {}
                 }.exceptionOrNull()
                 assertTrue(failure is IllegalStateException || failure is javax.net.ssl.SSLHandshakeException)
                 assertEquals(1, attempts)
@@ -242,7 +242,7 @@ class UpdateCenterTest {
             }
         }
         val old = launch(Dispatchers.IO) {
-            UpdateInstaller.fetch(dir, info, { connection(true) }, { error("stale verification") }) {
+            UpdateInstaller.fetch(dir, info, listOf<() -> HttpURLConnection>({ connection(true) }), { error("stale verification") }) {
                 error("stale progress")
             }
         }
@@ -251,7 +251,7 @@ class UpdateCenterTest {
                 reading.await()
                 old.cancel()
                 disconnected.await()
-                UpdateInstaller.fetch(dir, info, { connection(false) }, { it.readText() == "abc" }) {}
+                UpdateInstaller.fetch(dir, info, listOf<() -> HttpURLConnection>({ connection(false) }), { it.readText() == "abc" }) {}
             }
             assertFalse(old.isCompleted)
             assertEquals("abc", apk.readText())
@@ -277,21 +277,21 @@ class UpdateCenterTest {
 
     @Test fun seenVersionAndLegacyLaterTagDoNotSuppressANewerVersion() {
         assertTrue(UpdateCenter.shouldOffer(info.version, null))
-        for (old in listOf(tag, "V0.1.0.690", "0.1.0.690", "v0.1.0.691")) {
+        for (old in listOf(tag, "V1.0.0.99", "1.0.0.99", "v1.0.0.100")) {
             assertFalse(UpdateCenter.shouldOffer(info.version, old))
         }
-        assertTrue(UpdateCenter.shouldOffer("0.1.0.1000", tag))
-        assertFalse(UpdateCenter.isNewer("0.1.0.690", "0.1.0.691"))
+        assertTrue(UpdateCenter.shouldOffer("1.0.0.1000", tag))
+        assertFalse(UpdateCenter.isNewer("1.0.0.99", "1.0.0.100"))
     }
 
     @Test fun startupShowsSubjectsOnlyAndLeavesTheAboutNotesIntact() {
         val notes = """
             ### 本次更新
 
-            - feat: 统一 Shizuku 授权管理 ([dab26c9](https://github.com/fw867/hypercar/commit/dab26c9))
-            - fix(ui): **修复地图** ([abc1234](https://github.com/fw867/hypercar/commit/abc1234))
+            - feat: 统一 Shizuku 授权管理 ([dab26c9](https://github.com/wudaokun888-source/HelloCar/commit/dab26c9))
+            - fix(ui): **修复地图** ([abc1234](https://github.com/wudaokun888-source/HelloCar/commit/abc1234))
 
-            [完整变更](https://github.com/fw867/hypercar/compare/old...new)
+            [完整变更](https://github.com/wudaokun888-source/HelloCar/compare/old...new)
             Android 单元测试已通过。
             ### APK（正式签名）
             | SHA-256 | $hash |
@@ -305,10 +305,10 @@ class UpdateCenterTest {
     @Test fun acceptsOnlyTheOfficialReleaseAssetAndRetainsPageFallback() {
         assertEquals(url, info.apkUrl)
         assertEquals(hash, info.sha256)
-        asset.put("browser_download_url", url.replace("fw867", "other"))
+        asset.put("browser_download_url", url.replace("wudaokun888-source", "other"))
         val fallback = checkNotNull(UpdateCenter.parseRelease(release))
         assertNull(fallback.apkUrl)
-        assertEquals("https://github.com/fw867/hypercar/releases/tag/$tag", fallback.pageUrl)
+        assertEquals("https://github.com/wudaokun888-source/HelloCar/releases/tag/$tag", fallback.pageUrl)
         assertNull(UpdateCenter.parseRelease(release.put("tag_name", "../other")))
     }
 
@@ -330,7 +330,7 @@ class UpdateCenterTest {
             UpdateInstaller.canUpgrade(info, "io.github.hypercar", 10785, setOf("official"), pkg, version, code, signers)
         assertTrue(accepts())
         assertFalse(accepts(pkg = "other"))
-        assertFalse(accepts(version = "0.1.0.689"))
+        assertFalse(accepts(version = "1.0.0.98"))
         assertFalse(accepts(code = 10785))
         assertFalse(accepts(code = 10784))
         assertFalse(accepts(signers = setOf("debug")))
