@@ -1,6 +1,11 @@
 package io.github.hypercar.ui.components
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -29,6 +34,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
@@ -40,18 +46,17 @@ import androidx.compose.ui.unit.sp
 import io.github.hypercar.R
 import io.github.hypercar.core.LinkState
 import io.github.hypercar.ui.theme.LocalAppPalette
-import io.github.hypercar.ui.theme.MintGreen
-import io.github.hypercar.ui.theme.MonoReadout
 import io.github.hypercar.ui.theme.TextPrimary
 import io.github.hypercar.ui.theme.TextSecondary
 import kotlinx.coroutines.delay
 
 /**
- * 状态主控台（Console Gauge）
+ * 首页状态卡：品牌徽标 + 状态文案 + 圆角主按钮。
  *
- * 与上游「渐变英雄卡 + 圆形徽标」完全不同的表达：没有插图、没有圆形、没有渐变，
- * 只是一块硬边面板——左上 4dp 状态立条 + 大写状态词、中部超大等宽计时、
- * 底部一整条矩形主操作按钮。状态只靠「色条 + 状态词 + 计时」三件事表达。
+ * 结构沿用早期版本的「圆形车标徽章」：左侧一个圆形底托，里面放当前车机档案的品牌标识，
+ * 外圈用状态色描边并做呼吸；右侧是标题（等待上车 / 正在协商 / 已连接…）、副标题
+ * （监听提示、协商步骤、连接时长）和档案名。底部是一条整宽圆角主按钮。
+ * 视觉全部使用 iOS 设置风格的设计令牌：浅灰底、白卡、系统蓝。
  */
 @Composable
 fun StatusHeroCard(
@@ -83,176 +88,170 @@ fun StatusHeroCard(
 
     val statusColor by animateColorAsState(
         targetValue = when (link) {
-            is LinkState.Connected -> MintGreen
+            is LinkState.Connected -> p.success
             is LinkState.Failed -> p.error
             is LinkState.Negotiating -> if (link.mfiRejected) p.error else p.accent
             is LinkState.Stopping -> p.warning
-            is LinkState.Idle -> p.secondary
+            is LinkState.Idle -> p.accent
         },
-        animationSpec = tween(220),
-        label = "gauge-color",
+        animationSpec = tween(240),
+        label = "hero-accent",
     )
 
-    val statusWord = when (link) {
-        is LinkState.Connected -> stringResource(R.string.phone_connected)
+    val title = when (link) {
+        is LinkState.Connected -> link.carName.takeIf { it.isNotBlank() } ?: stringResource(R.string.phone_connected)
         is LinkState.Failed -> stringResource(R.string.phone_failed)
         is LinkState.Negotiating -> stringResource(R.string.phone_negotiating_connection)
         is LinkState.Stopping -> stringResource(R.string.phone_stopping)
-        is LinkState.Idle -> stringResource(R.string.phone_standby)
+        is LinkState.Idle -> stringResource(R.string.phone_waiting_for_your_car)
     }
 
-    val subtitle = when (link) {
+    val detail = when (link) {
         is LinkState.Connected -> listOfNotNull(
-            link.carName.takeIf { it.isNotBlank() },
             connectedLabel,
+            formatDuration((nowMillis - link.sinceMillis).coerceAtLeast(0L)),
         ).joinToString(" · ")
         is LinkState.Negotiating -> link.step.ifBlank { manualRetryHint }
-        is LinkState.Failed -> listOfNotNull(link.reason.takeIf { it.isNotBlank() }, manualRetryHint)
-            .joinToString(" · ")
-        is LinkState.Stopping -> stringResource(R.string.phone_releasing_the_session)
-        is LinkState.Idle -> listOfNotNull(
-            idleHint,
-            if (autoConnectEnabled) stringResource(R.string.phone_automatic_listening_hint) else null,
+        is LinkState.Failed -> listOfNotNull(
+            link.reason.takeIf { it.isNotBlank() },
+            manualRetryHint,
         ).joinToString(" · ")
-    }
-
-    val readout = when (val current = link) {
-        is LinkState.Connected -> formatDuration((nowMillis - current.sinceMillis).coerceAtLeast(0L))
-        is LinkState.Negotiating, is LinkState.Stopping -> "··:··"
-        else -> "--:--"
+        is LinkState.Stopping -> stringResource(R.string.phone_releasing_the_session)
+        is LinkState.Idle -> idleHint ?: stringResource(R.string.phone_automatic_listening_hint)
     }
 
     GlassPanel(
         modifier = modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(0.dp),
+        contentPadding = PaddingValues(16.dp),
     ) {
-        // ── 顶栏：状态立条 + 状态词 + 档案名 | 自动连接开关 ──
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .height(44.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Spacer(Modifier.width(16.dp))
-            Box(
-                Modifier
-                    .size(8.dp)
-                    .background(statusColor, CircleShape),
+        Row(verticalAlignment = Alignment.Top) {
+            BrandHalo(
+                badgeKey = badgeKey,
+                label = profileLabel.orEmpty(),
+                ringColor = statusColor,
+                breathing = link !is LinkState.Connected,
             )
-            Spacer(Modifier.width(8.dp))
-            Text(
-                text = statusWord,
-                color = TextPrimary,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold,
-                letterSpacing = 0.sp,
-                maxLines = 1,
-            )
-            Spacer(Modifier.width(10.dp))
-            Text(
-                text = profileLabel.orEmpty(),
-                color = TextSecondary,
-                fontSize = 11.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    color = TextPrimary,
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = detail,
+                    color = TextSecondary,
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (!profileLabel.isNullOrBlank()) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = profileLabel,
+                        color = TextSecondary.copy(alpha = 0.85f),
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
             if (onToggleAutoConnect != null) {
+                Spacer(Modifier.width(10.dp))
                 AutoSwitch(
                     checked = autoConnectEnabled,
                     enabled = autoConnectToggleEnabled,
                     onCheckedChange = onToggleAutoConnect,
                 )
             }
-            Spacer(Modifier.width(14.dp))
         }
 
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(1.dp)
-                .background(p.outline),
-        )
+        Spacer(Modifier.height(18.dp))
 
-        // ── 主体：大号等宽计时 + 副标题 ──
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-        ) {
-            Text(
-                text = readout,
-                style = MonoReadout,
-                color = TextPrimary,
-                maxLines = 1,
-            )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = TextSecondary,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(1.dp)
-                .background(p.outline),
-        )
-
-        // ── 操作区：整宽矩形主按钮 ──
         key(connectionAttemptId, link.javaClass) {
-            Column(Modifier.padding(12.dp)) {
-                val busy = link is LinkState.Connected ||
-                    link is LinkState.Negotiating ||
-                    link is LinkState.Stopping
-                ConsoleButton(
-                    text = when (link) {
-                        is LinkState.Connected -> stringResource(R.string.phone_stop)
-                        is LinkState.Stopping -> stringResource(R.string.phone_stopping)
-                        is LinkState.Negotiating -> stringResource(R.string.phone_stop)
-                        else -> stringResource(R.string.phone_start_connection)
-                    },
-                    enabled = if (busy) link !is LinkState.Stopping else startEnabled,
-                    danger = link is LinkState.Connected || link is LinkState.Negotiating,
-                    onClick = { if (busy) onStopClick() else onStartClick() },
+            val busy = link is LinkState.Connected ||
+                link is LinkState.Negotiating ||
+                link is LinkState.Stopping
+            PillButton(
+                text = when (link) {
+                    is LinkState.Connected -> stringResource(R.string.phone_stop)
+                    is LinkState.Stopping -> stringResource(R.string.phone_stopping)
+                    is LinkState.Negotiating -> stringResource(R.string.phone_stop)
+                    else -> stringResource(R.string.phone_start_connection)
+                },
+                enabled = if (busy) link !is LinkState.Stopping else startEnabled,
+                danger = link is LinkState.Connected || link is LinkState.Negotiating,
+                onClick = { if (busy) onStopClick() else onStartClick() },
+            )
+            if (onMakeDiscoverable != null && link is LinkState.Negotiating) {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = stringResource(R.string.phone_bmw_invitation_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextSecondary,
                 )
-                if (onMakeDiscoverable != null && link is LinkState.Negotiating) {
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        text = stringResource(R.string.phone_bmw_invitation_hint),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary,
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    key(connectionAttemptId) {
-                        ConsoleButton(
-                            text = stringResource(R.string.phone_enable_discoverability),
-                            filled = false,
-                            onClick = onMakeDiscoverable,
-                        )
-                    }
-                }
-                if (!startEnabled && link !is LinkState.Connected && link !is LinkState.Negotiating) {
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        text = startBlockReason ?: stringResource(R.string.phone_complete_the_setup_guide_first),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = p.warning,
+                Spacer(Modifier.height(8.dp))
+                key(connectionAttemptId) {
+                    PillButton(
+                        text = stringResource(R.string.phone_enable_discoverability),
+                        filled = false,
+                        onClick = onMakeDiscoverable,
                     )
                 }
+            }
+            if (!startEnabled && !busy) {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = startBlockReason ?: stringResource(R.string.phone_complete_the_setup_guide_first),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = p.warning,
+                )
             }
         }
     }
 }
 
-/** 整宽直角按钮：主操作实心（琥珀），连接中的停止为描边红。 */
+/** 圆形车标托：浅色圆底 + 状态色描边 + 呼吸，内置真实车标。 */
 @Composable
-private fun ConsoleButton(
+private fun BrandHalo(
+    badgeKey: String,
+    label: String,
+    ringColor: Color,
+    breathing: Boolean,
+) {
+    val p = LocalAppPalette.current
+    val breath = if (breathing) {
+        val transition = rememberInfiniteTransition(label = "hero-halo")
+        transition.animateFloat(
+            initialValue = 0.55f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(tween(1600, easing = LinearEasing), RepeatMode.Reverse),
+            label = "hero-halo-alpha",
+        )
+    } else {
+        null
+    }
+    val ringAlpha = 0.22f + 0.33f * (breath?.value ?: 1f)
+    Box(
+        Modifier
+            .size(74.dp)
+            .clip(CircleShape)
+            .background(p.inset, CircleShape)
+            .border(1.5.dp, ringColor.copy(alpha = ringAlpha), CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        CarBrandBadge(badgeKey, label, size = 44.dp, framed = false)
+    }
+}
+
+/** 整宽圆角主按钮：实心系统蓝；连接中改为红色描边。 */
+@Composable
+private fun PillButton(
     text: String,
     onClick: () -> Unit,
     enabled: Boolean = true,
@@ -261,42 +260,36 @@ private fun ConsoleButton(
 ) {
     val p = LocalAppPalette.current
     val fill = when {
-        !filled -> Color.Transparent
-        danger -> Color.Transparent
-        else -> p.accent
+        danger -> p.error.copy(alpha = if (enabled) 0.10f else 0.05f)
+        filled -> p.accent.copy(alpha = if (enabled) 1f else 0.35f)
+        else -> p.inset
     }
     val content = when {
         danger -> p.error
         filled -> p.onAccent
         else -> p.text
     }
-    val border = when {
-        danger -> p.error.copy(alpha = if (enabled) 0.85f else 0.3f)
-        filled -> fill
-        else -> p.outline
-    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(52.dp)
-            .background(fill, RoundedCornerShape(3.dp))
-            .border(1.dp, border, RoundedCornerShape(3.dp))
+            .height(50.dp)
+            .clip(RoundedCornerShape(25.dp))
+            .background(fill)
             .clickable(enabled = enabled, onClick = onClick),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             text = text,
-            color = content.copy(alpha = if (enabled) 1f else 0.35f),
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 1.4.sp,
+            color = content.copy(alpha = if (enabled) 1f else 0.45f),
+            fontSize = 16.sp,
+            fontWeight = FontWeight.SemiBold,
             maxLines = 1,
         )
     }
 }
 
-/** 方形开关：轨道 44×24，滑块 18×18，硬边，不用 Material 的圆形气泡开关。 */
+/** 方形开关：轨道 51×31，滑块 27，iOS 形态。 */
 @Composable
 private fun AutoSwitch(
     checked: Boolean,

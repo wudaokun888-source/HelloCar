@@ -71,11 +71,29 @@ import io.github.hypercar.ui.theme.MintGreen
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.VerifiedUser
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.sp
+import io.github.hypercar.ui.theme.LocalAppPalette
+import io.github.hypercar.ui.theme.LocalGlass
 
 /**
  * 首页：英雄大卡 + 统计芯片 + 最近日志预览（最近 5 行，等宽小字，自动滚到底部）。
  * 横屏（BoxWithConstraints）切换为双栏：左英雄卡 + 芯片，右日志。
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
     startup: io.github.hypercar.session.StartupReadiness,
@@ -141,6 +159,49 @@ fun HomeScreen(
             }
         }
     }
+    var setupSheetVisible by rememberSaveable { mutableStateOf(false) }
+    // 首页只留一行入口：把「权限清单 / 首次设置 / 首次连接引导」收进抽屉。
+    val pendingSetup = listOf(
+        !permissions.nearby,
+        permissions.locationRequired && !permissions.location,
+        permissions.notificationRequired && !permissions.notification,
+        !permissions.overlay,
+        !permissions.batteryWhitelisted,
+        !permissions.notificationAccess,
+        permissions.autostart == false,
+    ).count { it }
+    @Composable
+    fun SetupEntry() {
+        SetupEntryRow(pending = pendingSetup) { setupSheetVisible = true }
+    }
+    @Composable
+    fun SetupSheetBody() {
+        Text(
+            text = stringResource(R.string.phone_setup_sheet_title),
+            color = TextPrimary,
+            style = MaterialTheme.typography.titleLarge,
+        )
+        Text(
+            text = stringResource(R.string.phone_setup_sheet_desc),
+            color = TextSecondary,
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.padding(top = 6.dp, bottom = 4.dp),
+        )
+        if (!startup.manualReady) {
+            CarSourceSection(startup = startup, onRefreshSetup = onRefreshSetup,
+                connected = snapshot.link is io.github.hypercar.core.LinkState.Connected ||
+                    snapshot.link is io.github.hypercar.core.LinkState.Negotiating)
+            for ((label, action) in startup.radioSettingsEntries()) {
+                CapsuleButton(stringResource(label), onClick = {
+                    runCatching { context.startActivity(Intent(action)) }
+                        .recoverCatching { context.startActivity(Intent(Settings.ACTION_SETTINGS)) }
+                }, modifier = Modifier.fillMaxWidth(), filled = false)
+            }
+        }
+        Checklist()
+        FirstConnectGuideCard(startup, snapshot, pairingGuideExpanded) { pairingGuideExpanded = !pairingGuideExpanded }
+        Spacer(modifier = Modifier.height(8.dp))
+    }
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val landscape = maxWidth > maxHeight
         if (landscape) {
@@ -157,7 +218,7 @@ fun HomeScreen(
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
-                    Setup()
+                    SetupEntry()
                     StatusHeroCard(
                         startEnabled = startup.manualReady && selection.profile != null,
                         startBlockReason = startBlockReason,
@@ -188,12 +249,10 @@ fun HomeScreen(
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
-                    if (startup.manualReady) Checklist()
                     if (snapshot.link is io.github.hypercar.core.LinkState.Connected) {
                         ConnectionStageCard(snapshot.pipeline.takeIf { it.active }
                             ?: io.github.hypercar.core.PipelineDiagnostics())
                     }
-                    FirstConnectGuideCard(startup, snapshot, pairingGuideExpanded) { pairingGuideExpanded = !pairingGuideExpanded }
                     Spacer(modifier = Modifier.height(LocalFloatingNavBarClearance.current))
                 }
             }
@@ -205,7 +264,7 @@ fun HomeScreen(
                     .padding(horizontal = 16.dp, vertical = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                Setup()
+                SetupEntry()
                 // 第一张卡：实时步骤（Negotiating 时显示 link.step）
                 StatusHeroCard(
                     startEnabled = startup.manualReady && selection.profile != null,
@@ -234,11 +293,74 @@ fun HomeScreen(
                     ConnectionStageCard(snapshot.pipeline.takeIf { it.active }
                         ?: io.github.hypercar.core.PipelineDiagnostics())
                 }
-                FirstConnectGuideCard(startup, snapshot, pairingGuideExpanded) { pairingGuideExpanded = !pairingGuideExpanded }
 
                 Spacer(modifier = Modifier.height(8.dp + LocalFloatingNavBarClearance.current))
             }
         }
+    }
+    if (setupSheetVisible) {
+        ModalBottomSheet(
+            onDismissRequest = { setupSheetVisible = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = MaterialTheme.colorScheme.surface,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                SetupSheetBody()
+            }
+        }
+    }
+}
+
+/** 首页唯一的设置入口：一行卡片，显示还剩几项待完成，点开抽屉做具体授权。 */
+@Composable
+private fun SetupEntryRow(pending: Int, onClick: () -> Unit) {
+    val p = LocalAppPalette.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(LocalGlass.current.cornerRadius.coerceIn(12.dp, 24.dp)))
+            .background(p.panel)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = if (pending > 0) Icons.Rounded.Shield else Icons.Rounded.VerifiedUser,
+            contentDescription = null,
+            tint = if (pending > 0) p.warning else p.success,
+            modifier = Modifier.size(20.dp),
+        )
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = stringResource(R.string.phone_home_setup_title),
+                color = TextPrimary,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = if (pending > 0) stringResource(R.string.phone_home_setup_pending, pending)
+                else stringResource(R.string.phone_home_setup_complete),
+                color = if (pending > 0) p.warning else TextSecondary,
+                fontSize = 12.sp,
+                maxLines = 1,
+            )
+        }
+        Icon(
+            imageVector = Icons.Rounded.ChevronRight,
+            contentDescription = null,
+            tint = TextSecondary,
+            modifier = Modifier.size(20.dp),
+        )
     }
 }
 

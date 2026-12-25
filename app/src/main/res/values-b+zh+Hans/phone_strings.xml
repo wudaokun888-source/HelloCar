@@ -555,4 +555,10 @@
     <string name="phone_bitrate_high">"高清 16M"</string>
     <string name="phone_bitrate_ultra">"极致 24M"</string>
     <string name="phone_bitrate_hint">"码率越高，地图与视频越清晰，但更吃 Wi-Fi 带宽。若画面发卡或掉帧，降一档即可。"</string>
+
+    <string name="phone_home_setup_title">"设置与权限"</string>
+    <string name="phone_home_setup_pending">"%1$d 项待完成"</string>
+    <string name="phone_home_setup_complete">"权限已全部就绪"</string>
+    <string name="phone_setup_sheet_title">"设置与权限"</string>
+    <string name="phone_setup_sheet_desc">"下面的项目逐个授权后，手机才能发现车机并开始投屏。点任意一行可直接跳到对应的系统页面。"</string>
 </resources>

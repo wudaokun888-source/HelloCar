@@ -555,4 +555,10 @@
     <string name="phone_bitrate_ultra">"Ultra 24M"</string>
     <string name="phone_bitrate_hint">"Higher bitrate keeps maps and video sharper, but needs more Wi-Fi bandwidth. If the picture stutters, drop one step."</string>
     <string name="phone_update_connecting">"Connecting to the update server…"</string>
+
+    <string name="phone_home_setup_title">"Setup &amp; permissions"</string>
+    <string name="phone_home_setup_pending">"%1$d items need attention"</string>
+    <string name="phone_home_setup_complete">"All set"</string>
+    <string name="phone_setup_sheet_title">"Setup &amp; permissions"</string>
+    <string name="phone_setup_sheet_desc">"Grant the items below so the phone can find the head unit and start projection. Tap any row to open its system page."</string>
 </resources>
