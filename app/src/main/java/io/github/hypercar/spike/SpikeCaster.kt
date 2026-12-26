@@ -196,16 +196,12 @@ class SpikeCaster(
             setInteger(MediaFormat.KEY_BIT_RATE, bitrate)
             setInteger(MediaFormat.KEY_FRAME_RATE, fps)
             if (receiverRateLimited || independentOutput == null) setFloat(MediaFormat.KEY_MAX_FPS_TO_ENCODER, fps.toFloat())
-            // GOP 2s：静止画面（地图浏览、设置页）少发一半关键帧，把码率让给细节；
-            // 重新绑定/切源时另有 requestSyncFrame() 立即补关键帧。
-            setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2)
+            setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
         }
         val format = surfaceFormat().apply {
             // The independent instrument sender paces output and may need to replace an
             // unsent keyframe immediately after a showUI options update.
-            // AVC 用 Main 而不是 Baseline：Baseline 只有 CAVLC、无 8x8 变换，
-            // 同码率下地图细线与小字更容易出块；编码器不接受时 startCodec 会退回无 profile 的基础格式。
-            setInteger(MediaFormat.KEY_PROFILE, if (selected == VideoCodec.HEVC) MediaCodecInfo.CodecProfileLevel.HEVCProfileMain else MediaCodecInfo.CodecProfileLevel.AVCProfileMain)
+            setInteger(MediaFormat.KEY_PROFILE, if (selected == VideoCodec.HEVC) MediaCodecInfo.CodecProfileLevel.HEVCProfileMain else MediaCodecInfo.CodecProfileLevel.AVCProfileBaseline)
             // Let MediaCodec choose the level required by the native size and frame rate.
             setInteger(MediaFormat.KEY_BITRATE_MODE, MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_CBR)
             setInteger(MediaFormat.KEY_PREPEND_HEADER_TO_SYNC_FRAMES, 1)
@@ -213,8 +209,6 @@ class SpikeCaster(
             // 避免点击后的尾帧卡在编码器 pipeline 里。
             runCatching { setInteger(MediaFormat.KEY_PRIORITY, 0) }
             runCatching { setInteger(MediaFormat.KEY_MAX_B_FRAMES, 0) }
-            // 显式声明 BT.709，避免车机端按别的色彩标准解释导致画面偏灰或过饱和
-            runCatching { setInteger("color-standard", 1) }
             if (independentOutput == null) runCatching { setLong(MediaFormat.KEY_REPEAT_PREVIOUS_FRAME_AFTER, maxOf(100_000L, (1_000_000L + fps - 1) / fps)) }
             if (android.os.Build.VERSION.SDK_INT >= 30) {
                 runCatching { setInteger(MediaFormat.KEY_LATENCY, 0) }
