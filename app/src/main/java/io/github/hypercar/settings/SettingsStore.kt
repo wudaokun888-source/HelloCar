@@ -466,6 +466,40 @@ object SettingsStore {
             return VideoEncodingPlan.fit(viewport.first, viewport.second, videoFps).withReceiverMaxFps(receiverMaxFps)
         }
 
+    /**
+     * 当前 Wi-Fi 链路可承载的编码码率上限（bps）。null 表示未知，不设上限。
+     * 由 [refreshLinkBitrateCap] 在每次建立连接前按链路速率与信号强度估算：
+     * 协商速率只代表 PHY 上限，真实可用吞吐按 45% 折算，弱信号再打折，
+     * 目的是让无线链路撑不住时先降码率而不是让接收端卡帧。
+     */
+    @Volatile var linkBitrateCapBps: Int? = null
+        private set
+
+    fun refreshLinkBitrateCap(context: android.content.Context) {
+        val cap = runCatching {
+            val wifi = context.applicationContext.getSystemService(android.net.wifi.WifiManager::class.java)
+                ?: return@runCatching null
+            @Suppress("DEPRECATION")
+            val info = wifi.connectionInfo ?: return@runCatching null
+            @Suppress("DEPRECATION")
+            val mbps = info.linkSpeed
+            if (mbps <= 0) return@runCatching null
+            @Suppress("DEPRECATION")
+            val rssi = info.rssi
+            val usable = mbps * 1_000_000.0 * 0.45
+            val penalty = when {
+                rssi <= -78 -> 0.5
+                rssi <= -72 -> 0.65
+                rssi <= -66 -> 0.8
+                else -> 1.0
+            }
+            // 只用到实测算得能力的 90%，给自己留一点余量给音频与重传
+            (usable * penalty * 0.9).toInt().coerceIn(3_000_000, 40_000_000)
+        }.getOrNull()
+        linkBitrateCapBps = cap
+    }
+
+
     var videoFps: Int
         get() = p().getInt(KEY_FPS, VideoEncodingPlan.DEFAULT_FPS)
         set(v) = p().edit().putInt(KEY_FPS, v.coerceIn(20, 60)).apply()

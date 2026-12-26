@@ -812,6 +812,8 @@ object CarUiCaster {
         val engineToken = if (independentFrameSink == null) RustCoreBridge.nativeVoiceKeyToken() else 0L
         if (!current() || (independentFrameSink == null && engineToken == 0L)) return "会话已停止，取消界面启动"
         val browser = browserOwner != null
+        // 建链前刷新链路能力：弱网/低速协商时按实际上限收敛码率，避免接收端卡帧
+        SettingsStore.refreshLinkBitrateCap(context)
         val desiredCodec = if (browser) io.github.hypercar.settings.VideoCodec.H264 else SettingsStore.preferredVideoCodec
         val configuredFps = SettingsStore.videoFps
         val requested = if (browser) io.github.hypercar.settings.VideoEncodingPlan.fit(

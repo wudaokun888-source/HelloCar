@@ -47,8 +47,11 @@ data class VideoEncodingPlan(val width: Int, val height: Int, val fps: Int, val 
                 2 -> 24_000_000L
                 else -> 8_000_000L
             }
+            // 链路估算上限优先：无线撑不住时先降码率，比让接收端卡帧好
+            val linkCap = SettingsStore.linkBitrateCapBps?.toLong()
+            val effectiveCap = if (linkCap != null) minOf(cap, linkCap) else cap
             val raw = width.toLong() * height * fps * perMille / 1_000L
-            return raw.coerceIn(2_000_000L, cap).toInt()
+            return raw.coerceIn(2_000_000L, effectiveCap).toInt()
         }
 
     fun withReceiverMaxFps(limit: Int?): VideoEncodingPlan =
