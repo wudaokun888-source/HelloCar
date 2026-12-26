@@ -168,6 +168,7 @@ fun SettingsScreen(
                             title = stringResource(R.string.phone_projection_source), compact = true)
                         AudioSection()
                         ResolutionSection()
+                        BitrateSection()
                         ScreenResourceSection()
                     }
                     SettingsPage.CarUi -> {

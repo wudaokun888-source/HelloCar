@@ -163,6 +163,32 @@ private fun FpsSegment(fps: Int, onFpsChanged: (Int) -> Unit) {
     )
 }
 
+/**
+ * 码率（清晰度）三档：标准 8M / 高清 16M / 极致 24M。
+ * 实际码率由 [io.github.hypercar.settings.VideoEncodingPlan] 按 bpp 换算后按档位封顶，
+ * 连接中改档会在下一帧会话重建编码器时生效。
+ */
+@Composable
+internal fun BitrateSection() {
+    var preset by rememberSaveable { mutableStateOf(SettingsStore.videoBitratePreset) }
+    GlassPanel(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp)) {
+        AdaptiveChoiceGroup(
+            title = stringResource(R.string.phone_bitrate),
+            hint = stringResource(R.string.phone_bitrate_hint),
+            options = listOf(
+                0 to stringResource(R.string.phone_bitrate_standard),
+                1 to stringResource(R.string.phone_bitrate_high),
+                2 to stringResource(R.string.phone_bitrate_ultra),
+            ),
+            selected = preset,
+            onSelect = {
+                preset = it
+                SettingsStore.videoBitratePreset = it
+            },
+        )
+    }
+}
+
 @Composable
 internal fun ScreenResourceSection() {
     var resourceLifecycle by rememberSaveable { mutableStateOf(SettingsStore.screenResourceLifecycle) }
