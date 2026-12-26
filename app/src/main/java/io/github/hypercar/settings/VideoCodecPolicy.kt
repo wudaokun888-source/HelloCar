@@ -5,7 +5,12 @@ enum class VideoCodec(val wireId: Int, val mime: String) {
 }
 
 object VideoCodecPolicy {
-    fun storedPreference(value: String?): String = if (value == null || value == "hevc") "hevc" else "h264"
+    /**
+     * 默认走 H.264：车机 CarWith 侧以 H.264 为主，手机发 H.264 可直接透传；
+     * 若默认发 HEVC，CarWith 需要软/硬转码成 H.264，会额外损失画质并大量丢帧
+     * （实测 592 帧源只写出 325 帧、码率被压到 800kbps 级）。用户显式选 HEVC 时仍按 HEVC 走。
+     */
+    fun storedPreference(value: String?): String = if (value == "hevc") "hevc" else "h264"
     fun forHardware(preference: String, hardwareHevc: Boolean): String =
         if (preference == "hevc" && hardwareHevc) "hevc" else "h264"
     fun preferred(preference: String, receiverHevcAllowed: Boolean): VideoCodec =

@@ -119,7 +119,16 @@ internal class VideoHardwareCapabilities(
                     setInteger(MediaFormat.KEY_PROFILE, if (mime == MediaFormat.MIMETYPE_VIDEO_HEVC)
                         MediaCodecInfo.CodecProfileLevel.HEVCProfileMain else MediaCodecInfo.CodecProfileLevel.AVCProfileBaseline)
                     setInteger(MediaFormat.KEY_FRAME_RATE, fps)
-                    setInteger(MediaFormat.KEY_BIT_RATE, (width.toLong() * height * fps / 12).coerceIn(4_000_000, 24_000_000).toInt())
+                    // 转码输出码率跟随用户的清晰度档位，而不是写死 4M；
+                    // 否则设置里选「极致 24M」在这条路径上完全不生效。
+                    val perMille = when (SettingsStore.videoBitratePreset) { 1 -> 350; 2 -> 500; else -> 200 }
+                    val cap = when (SettingsStore.videoBitratePreset) {
+                        1 -> 16_000_000L
+                        2 -> 24_000_000L
+                        else -> 8_000_000L
+                    }
+                    val raw = width.toLong() * height * fps * perMille / 1_000L
+                    setInteger(MediaFormat.KEY_BIT_RATE, raw.coerceIn(4_000_000L, cap).toInt())
                     setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
                     setInteger(MediaFormat.KEY_MAX_B_FRAMES, 0)
                     setInteger(MediaFormat.KEY_PREPEND_HEADER_TO_SYNC_FRAMES, 1)
