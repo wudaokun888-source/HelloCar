@@ -13,8 +13,9 @@ class VideoCodecPolicyTest {
         assertEquals(listOf("first", "second"), tried)
     }
 
-    @Test fun missingPreferenceDefaultsToHevcButExplicitAvcAndInvalidValuesArePreservedSafely() {
-        assertEquals("hevc", VideoCodecPolicy.storedPreference(null))
+    @Test fun missingPreferenceDefaultsToAvcButExplicitHevcIsPreserved() {
+        // 默认走 H.264 直传，避免车机仅要 AVC 时先进 HEVC 再转码导致掉画质。
+        assertEquals("h264", VideoCodecPolicy.storedPreference(null))
         assertEquals("h264", VideoCodecPolicy.storedPreference("h264"))
         assertEquals("hevc", VideoCodecPolicy.storedPreference("hevc"))
         assertEquals("h264", VideoCodecPolicy.storedPreference("invalid"))
