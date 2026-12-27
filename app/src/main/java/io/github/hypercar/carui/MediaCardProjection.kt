@@ -31,6 +31,7 @@ internal class MediaCardProjection(
 ) {
     private val app = context.applicationContext
     private val size = PhoneProjectionSize.read(context)
+    private val tabletSize = PhoneProjectionSize.WECHAT_TABLET.forApp(packageName, size.dpi, card = false)
     val error = MutableStateFlow<Int?>(null)
     val windowViewport = MutableStateFlow<WindowViewport?>(null)
     private val shortVideo = ShortVideoApps.isSupported(packageName)
@@ -66,7 +67,7 @@ internal class MediaCardProjection(
 
     private data class Request(
         val texture: SurfaceTexture, val size: PhoneProjectionSize, val expanded: Boolean,
-        val viewWidth: Int, val viewHeight: Int, val inMusicCard: Boolean,
+        val viewWidth: Int, val viewHeight: Int, val inMusicCard: Boolean, val cardViewport: Boolean,
     ) {
         // Accessed only under changes. A rejected mode must not trigger repeated changes.
         var fitAttempted = false
@@ -110,13 +111,16 @@ internal class MediaCardProjection(
 
     fun retainTextureOnDestroy(texture: SurfaceTexture) = surfaceHandoff.retainOnDestroy(texture)
 
-    fun show(texture: SurfaceTexture, viewWidth: Int, viewHeight: Int, musicCardDensity: Float?): Boolean {
+    fun show(texture: SurfaceTexture, viewWidth: Int, viewHeight: Int, musicCardDensity: Float?, floating: Boolean): Boolean {
         if (closed || viewWidth <= 0 || viewHeight <= 0) return false
-        val inMusicCard = musicCardDensity != null
-        val viewport = if (musicCardDensity != null) PhoneProjectionSize.musicCard(viewWidth, viewHeight, musicCardDensity)
+        // An application window has music-card geometry but keeps its own limitedUI and cleanup policy.
+        val cardViewport = musicCardDensity != null
+        val inMusicCard = cardViewport && !floating
+        val requested = if (musicCardDensity != null) PhoneProjectionSize.musicCard(viewWidth, viewHeight, musicCardDensity)
             else size.expanded(viewWidth, viewHeight)
-        val request = Request(texture, viewport, !inMusicCard && viewport.width > viewport.height,
-            viewWidth, viewHeight, inMusicCard)
+        val viewport = requested.forApp(packageName, size.dpi, cardViewport)
+        val request = Request(texture, viewport, !cardViewport && viewport.width > viewport.height,
+            viewWidth, viewHeight, inMusicCard, cardViewport)
         if (!input.replace(request)) return false
         if (inMusicCard) usedMusicCard = true
         windowViewport.value = null
@@ -135,7 +139,7 @@ internal class MediaCardProjection(
                 var attached = false
                 try {
                     if (display?.owner?.asBinder()?.isBinderAlive == false) releaseDisplay()
-                    val reusePlayerMode = window.reusePlayerMode(isMusicPlayer, inMusicCard, viewport)
+                    val reusePlayerMode = window.reusePlayerMode(isMusicPlayer, cardViewport, viewport)
                     val compact = display
                     val collapseFailed = compact != null && !request.expanded && !reusePlayerMode &&
                         !window.collapse(compact.id, windowShell(request, compact))
@@ -153,7 +157,7 @@ internal class MediaCardProjection(
                             if (!isCurrent(request)) return@withLock
                         }
                         // Keep the task and display during the handoff, while sizing the new surface to its pane.
-                        val reuseSize = if (request.expanded && window.weChatTablet) PhoneProjectionSize.WECHAT_TABLET else viewport
+                        val reuseSize = if (request.expanded && window.weChatTablet) tabletSize else viewport
                         texture.setDefaultBufferSize(reuseSize.width, reuseSize.height)
                         val updated = runCatching { target.owner.updateDisplaySurface(
                             target.id, surface, reuseSize.width, reuseSize.height, reuseSize.dpi,
@@ -226,7 +230,7 @@ internal class MediaCardProjection(
     private suspend fun open(
         request: Request, surface: Surface, lease: MediaCardHandoffs.Lease, weChatTablet: Boolean,
     ): Boolean {
-        val viewport = if (weChatTablet) PhoneProjectionSize.WECHAT_TABLET else request.size
+        val viewport = if (weChatTablet) tabletSize else request.size
         val component = runCatching { ProjectionApps.launcherComponent(app, packageName) }.getOrNull()
         if (component == null) {
             if (!weChatTablet && isCurrent(request)) error.value = R.string.car_projection_launch_failed
@@ -489,7 +493,7 @@ internal class MediaCardProjection(
     private suspend fun fitPlayer(
         request: Request, target: SpikeShell.MediaCardDisplay, region: ProjectionRegion,
     ): ProjectionRegion {
-        if (!request.inMusicCard || !(isMusicPlayer || shortVideo) || request.fitAttempted ||
+        if (!request.cardViewport || !(isMusicPlayer || shortVideo) || request.fitAttempted ||
             !region.hasPlayerSideBars(request.size)) return region
         fun current() = isCurrent(request) && display === target && target.owner.asBinder().isBinderAlive &&
             !videoRestricted(request)
@@ -509,7 +513,7 @@ internal class MediaCardProjection(
         request: Request, target: SpikeShell.MediaCardDisplay, size: PhoneProjectionSize,
         fitWindow: Boolean = false, checkExpandedBounds: Boolean = false, reusePlayerMode: Boolean = false,
     ): WindowViewport {
-        val measureWindow = request.inMusicCard || fitWindow ||
+        val measureWindow = request.cardViewport || fitWindow ||
             checkExpandedBounds && request.expanded && !window.weChatTablet && window.projectedRegion == null
         fun current() = isCurrent(request) && display === target && target.owner.asBinder().isBinderAlive
         suspend fun resizeOwnedPlayer(): ProjectionRegion? {
@@ -526,7 +530,7 @@ internal class MediaCardProjection(
             resizeOwnedPlayer() ?: measured
         } else measured?.let { fitPlayer(request, target, it) }
         return WindowViewport(size, fitted ?: window.projectedRegion,
-            fit = window.weChatTablet || request.inMusicCard || fitWindow, watchRegion = measureWindow)
+            fit = window.weChatTablet || request.cardViewport || fitWindow, watchRegion = measureWindow)
     }
 
     private suspend fun markWindowReady(request: Request, target: SpikeShell.MediaCardDisplay, viewport: WindowViewport) {
