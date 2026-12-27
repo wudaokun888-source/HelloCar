@@ -25,6 +25,8 @@
     <string name="phone_head_unit">"Head unit"</string>
     <string name="phone_head_unit_reports">"Head unit reports "</string>
     <string name="phone_video_output_heading">"Video output "</string>
+    <string name="phone_bitrate_target">"Bitrate target "</string>
+    <string name="phone_bitrate_target_value">"%1$s Mbps · CBR"</string>
     <string name="phone_video_passthrough">Passthrough</string>
     <string name="phone_video_transcoded">Transcoded</string>
     <string name="phone_video_self_drawn">Self-drawn encoding</string>

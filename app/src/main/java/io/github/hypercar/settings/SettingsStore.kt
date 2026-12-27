@@ -475,6 +475,14 @@ object SettingsStore {
     @Volatile var linkBitrateCapBps: Int? = null
         private set
 
+    /** 转码器最近一次真正写进 MediaCodec 的目标码率，仅用于诊断卡展示。 */
+    @Volatile var transcodeBitrateBps: Long = 0L
+        private set
+
+    fun recordTranscodeBitrate(bps: Long) {
+        transcodeBitrateBps = bps
+    }
+
     fun refreshLinkBitrateCap(context: android.content.Context) {
         val cap = runCatching {
             val wifi = context.applicationContext.getSystemService(android.net.wifi.WifiManager::class.java)

@@ -177,9 +177,26 @@ class CarWithHevcTranscoder private constructor(private val inputHevc: Boolean) 
                     isOpen = { !pair.closed },
                     startEncoder = { component ->
                         val encoder = startMediaCodec(component.name) {
-                            val codec = MediaCodec.createByCodecName(component.name)
+                            var codec = MediaCodec.createByCodecName(component.name)
+                            try {
+                                codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+                            } catch (rejected: IllegalArgumentException) {
+                                // 少数编码器不接受 CBR 码率模式，退回默认模式再试一次，别让整条链路失败。
+                                codec.release()
+                                codec = MediaCodec.createByCodecName(component.name)
+                                runCatching { codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE) }
+                                    .getOrElse {
+                                        codec.release()
+                                        codec = MediaCodec.createByCodecName(component.name)
+                                        codec.configure(
+                                            VideoHardwareCapabilities.transcodeFormat(
+                                                true, outputMime, targetWidth, targetHeight, fps, cbr = false,
+                                            ),
+                                            null, null, MediaCodec.CONFIGURE_FLAG_ENCODE,
+                                        )
+                                    }
+                            }
                             pair.encoder = codec
-                            codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
                             pair.surface = codec.createInputSurface()
                             codec
                         }
@@ -216,8 +233,10 @@ class CarWithHevcTranscoder private constructor(private val inputHevc: Boolean) 
         require(data.size <= 4 * 1024 * 1024)
         synchronized(pending) {
             // CarWith can deliver a read burst much faster than its average frame rate.
-            val maxPackets = 32
-            val maxBytes = if (workersStarted) 8 * 1024 * 1024 else 16 * 1024 * 1024
+            // 队列上限原来只有 32 帧 / 8MB，30fps 下不到 1 秒就溢出，溢出即清空并等新的
+            // 源 IDR（最长 1 秒），实测整场丢帧近 2/3。放宽到约 3 秒的缓冲，让瞬时突发能吸收掉。
+            val maxPackets = 96
+            val maxBytes = if (workersStarted) 24 * 1024 * 1024 else 32 * 1024 * 1024
             if (awaitingIdr) {
                 if (!hasIdr(data)) { skipped++; return }
                 awaitingIdr = false

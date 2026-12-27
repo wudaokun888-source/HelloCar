@@ -111,7 +111,19 @@ internal class VideoHardwareCapabilities(
         fun forProjection(forceFill: Boolean) = if (forceFill) VideoHardwareCapabilities() else shared
 
         // Keep the settings preflight and actual MediaCodec configuration in sync.
-        fun transcodeFormat(encode: Boolean, mime: String, width: Int, height: Int, fps: Int): MediaFormat =
+        /** 转码输出的目标码率：严格按用户档位（标准 8M / 高清 16M / 极致 24M），按分辨率折算后取上限。 */
+        fun transcodeBitrate(width: Int, height: Int, fps: Int): Int {
+            val perMille = when (SettingsStore.videoBitratePreset) { 1 -> 350; 2 -> 500; else -> 200 }
+            val cap = when (SettingsStore.videoBitratePreset) {
+                1 -> 16_000_000L
+                2 -> 24_000_000L
+                else -> 8_000_000L
+            }
+            val raw = width.toLong() * height * fps * perMille / 1_000L
+            return raw.coerceIn(4_000_000L, cap).toInt()
+        }
+
+        fun transcodeFormat(encode: Boolean, mime: String, width: Int, height: Int, fps: Int, cbr: Boolean = true): MediaFormat =
             MediaFormat.createVideoFormat(mime, width, height).apply {
                 setInteger(MediaFormat.KEY_PRIORITY, 0)
                 if (encode) {
@@ -121,15 +133,14 @@ internal class VideoHardwareCapabilities(
                     setInteger(MediaFormat.KEY_FRAME_RATE, fps)
                     // 转码输出码率跟随用户的清晰度档位，而不是写死 4M；
                     // 否则设置里选「极致 24M」在这条路径上完全不生效。
-                    val perMille = when (SettingsStore.videoBitratePreset) { 1 -> 350; 2 -> 500; else -> 200 }
-                    val cap = when (SettingsStore.videoBitratePreset) {
-                        1 -> 16_000_000L
-                        2 -> 24_000_000L
-                        else -> 8_000_000L
-                    }
-                    val raw = width.toLong() * height * fps * perMille / 1_000L
-                    setInteger(MediaFormat.KEY_BIT_RATE, raw.coerceIn(4_000_000L, cap).toInt())
+                    val bitrate = transcodeBitrate(width, height, fps)
+                    setInteger(MediaFormat.KEY_BIT_RATE, bitrate)
+                    // 默认 VBR 会在静止画面把码率压到几百 kbps，文字边缘被量化糊掉；
+                    // 固定码率才能让用户在设置里选的那一档真正作用于每一帧。
+                    // 个别编码器不认 CBR，此时由调用方退回不带码率模式的格式重试。
+                    if (cbr) setInteger(MediaFormat.KEY_BITRATE_MODE, MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_CBR)
                     setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
+                    SettingsStore.recordTranscodeBitrate(bitrate.toLong())
                     setInteger(MediaFormat.KEY_MAX_B_FRAMES, 0)
                     setInteger(MediaFormat.KEY_PREPEND_HEADER_TO_SYNC_FRAMES, 1)
                 } else {

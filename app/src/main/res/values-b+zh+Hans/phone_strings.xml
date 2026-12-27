@@ -25,6 +25,8 @@
     <string name="phone_head_unit">"车机"</string>
     <string name="phone_head_unit_reports">"车机声明 "</string>
     <string name="phone_video_output_heading">"视频输出 "</string>
+    <string name="phone_bitrate_target">"码率目标 "</string>
+    <string name="phone_bitrate_target_value">"%1$s Mbps · 固定"</string>
     <string name="phone_video_passthrough">直通</string>
     <string name="phone_video_transcoded">转码</string>
     <string name="phone_video_self_drawn">自绘编码</string>

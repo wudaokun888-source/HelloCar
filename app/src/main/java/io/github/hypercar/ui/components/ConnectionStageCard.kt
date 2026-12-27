@@ -30,6 +30,7 @@ import io.github.hypercar.core.PipelineDiagnostics
 import io.github.hypercar.core.PipelineStatus
 import io.github.hypercar.core.VideoOutputMode
 import io.github.hypercar.core.localizedStatus
+import io.github.hypercar.settings.SettingsStore
 import io.github.hypercar.ui.theme.CoralError
 import io.github.hypercar.ui.theme.MintGreen
 import io.github.hypercar.ui.theme.StrokeGlass
@@ -107,6 +108,12 @@ fun ConnectionStageCard(pipeline: PipelineDiagnostics, modifier: Modifier = Modi
                     }
                     Facts(stringResource(R.string.phone_head_unit_reports) to neutral, p.displayDeclarationLabel.localizedStatus() to neutral)
                     Facts(stringResource(R.string.phone_video_output_heading) to neutral, output to observed(p.videoFormat != null || mode != null))
+                    val targetBitrate = SettingsStore.transcodeBitrateBps
+                    if (targetBitrate > 0) {
+                        val mbps = String.format(java.util.Locale.US, "%.1f", targetBitrate / 1_000_000.0)
+                        Facts(stringResource(R.string.phone_bitrate_target) to neutral,
+                            stringResource(R.string.phone_bitrate_target_value, mbps) to observed(true))
+                    }
                     if (p.videoProjectionFailed) {
                         Text(stringResource(R.string.phone_video_projection_failed), color = error, fontSize = 11.sp, lineHeight = 15.sp)
                     }
