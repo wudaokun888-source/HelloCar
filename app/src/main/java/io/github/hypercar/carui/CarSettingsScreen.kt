@@ -20,7 +20,9 @@ import androidx.compose.material.icons.rounded.Navigation
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.LightMode
+import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -35,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.hypercar.R
 import io.github.hypercar.ui.components.GlassSwitch
+import io.github.hypercar.ui.theme.LocalAppPalette
 
 private enum class SettingsSection(val title: Int, val icon: androidx.compose.ui.graphics.vector.ImageVector) {
     MEDIA(R.string.car_settings_media, Icons.Rounded.MusicNote),
@@ -269,15 +272,52 @@ private fun DefaultMusicPicker(installed: List<MusicApps.Entry>) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AppearanceSettings() {
+    SettingsGroup(carString(R.string.car_desktop_style)) {
+        Text(carString(R.string.theme_reconnect), color = CarMuted, fontSize = 14.sp)
+        FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            val shelf by ThemeLibrary.shelf.collectAsState()
+            val current = CarUiSettings.nextDesktop
+            shelf.installed.values.forEach { installed ->
+                val pack = installed.pack
+                val label = if (pack.id == pack.style.id) carString(pack.style.label) else pack.name
+                AppearanceButton(label, Icons.Rounded.Palette,
+                    current.matches(pack), Modifier.widthIn(min = 124.dp).weight(1f)) {
+                    CarUiSettings.applyTheme(installed)
+                }
+            }
+        }
+    }
+    SettingsGroup(carString(R.string.car_desktop_layout)) {
+        val immersive = CarUiSettings.immersiveDesktop
+        Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            AppearanceButton(carString(R.string.car_classic_desktop), Icons.Rounded.Dashboard, !immersive,
+                Modifier.weight(1f)) { CarUiSettings.updateImmersiveDesktop(false) }
+            AppearanceButton(carString(R.string.car_immersive_desktop), Icons.Rounded.Map, immersive,
+                Modifier.weight(1f)) { CarUiSettings.updateImmersiveDesktop(true) }
+        }
+        Spacer(Modifier.height(8.dp))
+        val fixed = CarUiSettings.nextDesktop.fixed
+        Text(carString(if (fixed) R.string.theme_fixed else R.string.car_immersive_hint), color = CarMuted, fontSize = 12.sp)
+        if (immersive && !fixed) {
+            SettingSwitch(
+                title = carString(R.string.car_nav_music_card),
+                subtitle = carString(R.string.car_nav_music_card_hint),
+                checked = CarUiSettings.navigationMusicCard,
+                onCheckedChange = CarUiSettings::updateNavigationMusicCard,
+            )
+        }
+    }
     SettingsGroup(carString(R.string.car_theme)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            ThemeButton(carString(R.string.car_light), Icons.Rounded.LightMode, CarUiSettings.themeMode == CarThemeMode.LIGHT,
+        Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            AppearanceButton(carString(R.string.car_light), Icons.Rounded.LightMode, CarUiSettings.themeMode == CarThemeMode.LIGHT,
                 Modifier.weight(1f)) { CarUiSettings.updateThemeMode(CarThemeMode.LIGHT) }
-            ThemeButton(carString(R.string.car_dark), Icons.Rounded.DarkMode, CarUiSettings.themeMode == CarThemeMode.DARK,
+            AppearanceButton(carString(R.string.car_dark), Icons.Rounded.DarkMode, CarUiSettings.themeMode == CarThemeMode.DARK,
                 Modifier.weight(1f)) { CarUiSettings.updateThemeMode(CarThemeMode.DARK) }
-            ThemeButton(carString(R.string.car_auto), Icons.Rounded.DarkMode, CarUiSettings.themeMode == CarThemeMode.AUTO,
+            AppearanceButton(carString(R.string.car_auto), Icons.Rounded.DarkMode, CarUiSettings.themeMode == CarThemeMode.AUTO,
                 Modifier.weight(1f)) { CarUiSettings.updateThemeMode(CarThemeMode.AUTO) }
         }
         Spacer(Modifier.height(8.dp))
@@ -287,7 +327,9 @@ private fun AppearanceSettings() {
         )
     }
     SettingsGroup(carString(R.string.car_wallpaper)) {
-        WallpaperPicker()
+        if (LocalDesktopPack.current?.wallpaper != null || CarUiCaster.activeDesktop.photo != null)
+            Text(carString(R.string.theme_wallpaper_active), color = CarMuted, fontSize = 13.sp)
+        else WallpaperPicker()
     }
 }
 
@@ -383,7 +425,14 @@ private fun SettingSwitch(
             Text(title, color = CarInk, fontSize = 16.sp)
             Text(subtitle, color = CarMuted, fontSize = 12.sp)
         }
-        GlassSwitch(checked, onCheckedChange)
+        val base = LocalAppPalette.current
+        val style = LocalDesktopStyle.current
+        val palette = remember(base, style) {
+            if (style == DesktopStyle.LIQUID) base else style.palette(base.dark).let {
+                base.copy(accent = it.accent, onAccent = it.background, secondaryText = it.muted)
+            }
+        }
+        CompositionLocalProvider(LocalAppPalette provides palette) { GlassSwitch(checked, onCheckedChange) }
     }
 }
 
@@ -411,7 +460,7 @@ private fun MusicDefaultRow(
 }
 
 @Composable
-private fun ThemeButton(
+private fun AppearanceButton(
     text: String,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     selected: Boolean,
@@ -420,9 +469,9 @@ private fun ThemeButton(
 ) {
     Row(
         modifier
-            .height(48.dp)
+            .heightIn(min = 48.dp)
             .carGlass(12.dp, if (selected) CarGlass.Selected else CarGlass.Control)
-            .clickable(onClick = onClick),
+            .selectable(selected, role = Role.RadioButton, onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {
