@@ -509,7 +509,7 @@ object MapPreview {
             if (carMode && baiduOwner != null) bindBaiduMap(baiduOwner, nextPresentation, w, h, visible)
         } else {
             instrumentMap.bind(displayId, w, h, nextPresentation, carMode, provider,
-                appLayout = presentation ?: nextPresentation, cardVisible = visible)
+                appLayout = presentation ?: nextPresentation, displayDpi = mapDisplay.dpi, cardVisible = visible)
         }
     }
 
@@ -662,7 +662,7 @@ object MapPreview {
             releaseMapTask(terminateProvider = !(activeProvider == MapProvider.AMAP && provider == MapProvider.AMAP_AUTO))
         }
         val result = SpikeShell.prepareProjection(provider?.let(::displayName).orEmpty(), service)
-        check(result.startsWith("OK")) { result }
+        if (!result.startsWith("OK")) throw HomeStartFailure(HomeStartFailure.Stage.PREPARE, result)
         val prepared = ProjectionDisplay.fromShell(ticket, result, owner = service)
         val retainedId = prepared.id
         if (retainedId <= 0) MapApps.resetLaunchSession()
