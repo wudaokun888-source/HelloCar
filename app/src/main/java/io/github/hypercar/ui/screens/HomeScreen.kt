@@ -40,6 +40,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.hypercar.core.LinkState
+import io.github.hypercar.core.HomeStartIssue
 import io.github.hypercar.core.SessionSnapshot
 import io.github.hypercar.headunit.displayText
 import io.github.hypercar.headunit.HeadUnitProfiles
@@ -232,7 +233,7 @@ fun HomeScreen(
                         profileLabel = profileLabel,
                         badgeKey = badgeKey,
                     )
-                    CarLifeHelpCard(snapshot)
+                    ProjectionHelpCard(snapshot)
                     ReceiverPairingRecoveryCard(snapshot, onStop)
                     StatGrid(
                         snapshot = snapshot,
@@ -279,7 +280,7 @@ fun HomeScreen(
                     profileLabel = profileLabel,
                     badgeKey = badgeKey,
                 )
-                CarLifeHelpCard(snapshot)
+                ProjectionHelpCard(snapshot)
                 ReceiverPairingRecoveryCard(snapshot, onStop)
                 // 四枚状态芯片改成 2×2：原来单行横滑，Shizuku 在窄屏上被挤出屏幕
                 StatGrid(
@@ -364,7 +365,24 @@ private fun SetupEntryRow(pending: Int, onClick: () -> Unit) {
 }
 
 @Composable
-private fun CarLifeHelpCard(snapshot: SessionSnapshot) {
+private fun ProjectionHelpCard(snapshot: SessionSnapshot) {
+    val issue = snapshot.homeStartIssue
+    if (issue != null) {
+        val retrying = issue == HomeStartIssue.RETRYING
+        GlassPanel(modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(if (retrying) R.string.phone_home_retrying else R.string.phone_home_unavailable),
+                style = MaterialTheme.typography.titleMedium,
+                color = if (retrying) AmberWarning else MaterialTheme.colorScheme.error)
+            val detail = when (issue) {
+                HomeStartIssue.RETRYING -> R.string.phone_home_retry_detail
+                HomeStartIssue.SHELL -> R.string.phone_home_shell_detail
+                HomeStartIssue.DISPLAY -> R.string.phone_home_display_detail
+            }
+            Text(stringResource(detail), style = MaterialTheme.typography.bodySmall,
+                color = TextSecondary, modifier = Modifier.padding(top = 8.dp))
+        }
+        return
+    }
     val jovi = snapshot.showJoviHelp
     if (!jovi && !snapshot.showCarLifeHelp) return
     GlassPanel(modifier = Modifier.fillMaxWidth()) {

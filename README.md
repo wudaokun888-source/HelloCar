@@ -10,6 +10,12 @@ HyperCar 可以把 Android 手机上的地图、音乐和应用投到[无线 Car
 
 自绘车机首页 · 地图已替换为示意图 · [更多界面示例](#界面示例) · [主题开发与投稿](themes/README.md)
 
+![HyperCar 主题编辑器主页，左侧选择组件，中间预览车机布局，右侧调整位置和材质](docs/images/theme-studio.png)
+
+**[快来定制属于你自己的车机主题！下载 HyperCar 主题编辑器（Windows）](https://github.com/fw867/hypercar/raw/refs/heads/main/tools/HyperCar-Theme-Studio.exe)**
+
+如果你觉得自己的主题独一无二，欢迎[提交 PR](themes/README.md#从示例开始)！主题商店收录后，更多车友就能用上你的作品。
+
 [选择画面来源](#手机要求与画面来源) · [车机档案](#车机档案) · [显示与声音](#显示与声音) · [仪表地图与 HUD](#仪表地图与-hud) · [通话与语音](#通话与语音)
 
 ## 注意事项
@@ -56,7 +62,8 @@ HyperCar 可以把 Android 手机上的地图、音乐和应用投到[无线 Car
 | **凯迪拉克 Cadillac 通用** | 2024 款 CT4（GM / Cinemo） | 保留蓝牙通话与媒体连接，由手机主动建立 iAP2。先启动 HyperCar 连接，再在车机添加新设备 |
 | **联安通达 T113** | **后装 Linux 主机首选**（含 NFCK 系列） | 先在系统蓝牙中配对车机，再在 HyperCar 选择目标设备。支持 ColorOS Car+ 画面来源 |
 | **通用（0.27）** | 未单独适配的接收端 | 优先通过 mDNS 找端点，找不到时尝试 7000 端口 |
-| **无线 CarPlay Box** | 无线转接盒 | 在「通用」中选择此档案，配对盒子的蓝牙。使用 H.264 和实时音频，兼容性取决于盒子型号与固件 |
+| **无线 CarPlay Box** | 路先行 SmartBox（Angle）、masnuo CarPlayBox、Magic-Car-Link-1.00（JYBOX-60） | 在「通用」中选择此档案，配对盒子的蓝牙。使用 H.264 和实时音频，兼容性取决于盒子型号与固件 |
+| **智多鲸 AIBox** | 第四代无线转接盒 | 在「通用」中单独选择。预先建立视频连接，取得主屏后再发送画面，待实车验证 |
 | **通用摩托车** | 突破者 M2PRO | **实测正常**。使用 H.264，音频不发往车机。CarWith 优先使用手机蓝牙耳机原生输出，必要时通过耳机本地回放 |
 | **WinPlay** | WinPlay、DiPlay | 按接收端实际声明协商画面、触摸及副屏能力 |
 
