@@ -270,7 +270,7 @@ internal object ThemeWeather {
                     is WeatherChoice.Manual -> source.city
                     WeatherChoice.Follow -> locate(context) ?: run {
                         missingFix = true
-                        io.github.hypercar.session.HyperCarRepo.log("THEME-WEATHER: no recent fix, permission=${allowed(context)}")
+                        io.github.hypercar.session.HelloCarRepo.log("THEME-WEATHER: no recent fix, permission=${allowed(context)}")
                         return@withLock
                     }
                     WeatherChoice.Off -> return@withLock
@@ -304,11 +304,11 @@ internal object ThemeWeather {
                     prefs(context).edit().putString("city", city.name).putString("data", raw).apply()
                     _forecast.value = data
                 }
-                io.github.hypercar.session.HyperCarRepo.log("THEME-WEATHER: auto=${source == WeatherChoice.Follow} named=${city.name.isNotBlank()} days=${data.daily.size}")
+                io.github.hypercar.session.HelloCarRepo.log("THEME-WEATHER: auto=${source == WeatherChoice.Follow} named=${city.name.isNotBlank()} days=${data.daily.size}")
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                io.github.hypercar.session.HyperCarRepo.log("THEME-WEATHER: unavailable ${error.javaClass.simpleName}")
+                io.github.hypercar.session.HelloCarRepo.log("THEME-WEATHER: unavailable ${error.javaClass.simpleName}")
                 // A failed lookup must not cancel projection. Only the last same-city data can still be used.
             } finally {
                 synchronized(this@ThemeWeather) {

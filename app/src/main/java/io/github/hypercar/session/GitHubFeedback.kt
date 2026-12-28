@@ -22,7 +22,7 @@ internal fun feedbackExcerpt(recent: List<String>): String {
         "CARWITH-START: stage=configured_sync", "CARWITH-START: stage=tcp_written",
         "ACTIVATION: RECORD", "MODES: initial resource", "VIDEO-FEEDBACK:", "PIPELINE#", "ATTEMPT#")
     // A new connection attempt may fail before it starts a core.
-    var from = lines.indexOfLast { "===== HyperCar 启动" in it }.coerceAtLeast(0)
+    var from = lines.indexOfLast { "===== HelloCar 启动" in it }.coerceAtLeast(0)
     var attempt: String? = null
     for (i in from..lines.lastIndex) {
         val line = lines[i]
@@ -45,14 +45,14 @@ internal fun feedbackExcerpt(recent: List<String>): String {
         }
         val key = markers.firstOrNull { line.contains(it) }
         if (key != null) stages.putIfAbsent(key, i)
-        if (key == markers.first() || line.contains("===== HyperCar 启动")) break
+        if (key == markers.first() || line.contains("===== HelloCar 启动")) break
     }
     // Keep the preceding handshake in the raw tail even though it is outside the core session.
     while (remaining > 0 && tail > 0) remaining -= lines[--tail].length + 1
     return buildString {
-        appendLine("===== HyperCar startup / observed =====")
+        appendLine("===== HelloCar startup / observed =====")
         stages.values.sorted().forEach { appendLine(lines[it].take(850)) }
-        appendLine("===== Recent log / TXT: Downloads/HyperCar =====")
+        appendLine("===== Recent log / TXT: Downloads/HelloCar =====")
         if (tail > 0 || remaining < 0) appendLine("…")
         for (i in tail until lines.size) {
             val line = lines[i]
@@ -61,7 +61,7 @@ internal fun feedbackExcerpt(recent: List<String>): String {
     }
 }
 
-// The URL contains only the template. The full log stays in Downloads/HyperCar.
+// The URL contains only the template. The full log stays in Downloads/HelloCar.
 object GitHubFeedback {
 
     /** 反馈目标仓库。 */

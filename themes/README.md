@@ -1,6 +1,6 @@
-# HyperCar 自绘桌面主题开发
+# HelloCar 自绘桌面主题开发
 
-主题是 UTF-8 JSON 文件。只改主题即可重新排列组件、切换材质、指定昼夜颜色。HyperCar 负责建屏、触摸、媒体会话、地图取图、HUD 和权限管理。主题没有执行代码、联网、读取文件或申请权限的能力。
+主题是 UTF-8 JSON 文件。只改主题即可重新排列组件、切换材质、指定昼夜颜色。HelloCar 负责建屏、触摸、媒体会话、地图取图、HUD 和权限管理。主题没有执行代码、联网、读取文件或申请权限的能力。
 
 所有主题都使用同一套沉浸式桌面。内置的[经典 · 分栏](builtin/desktops/classic_split.json)让常驻地图和音乐卡并排显示，Dock 跟随驾驶侧和车机布局。音乐卡默认占安全区宽度的四分之一，双击分隔条复位。这个内置布局由保留 ID 选择，第三方主题请使用下文的 `widgets` 定义自己的布局。
 
@@ -8,7 +8,7 @@
 
 ## 用图形编辑器制作主题
 
-Windows 双击 `HyperCar-Theme-Studio.exe`，编辑器使用 WebView2 在独立窗口中运行，无需安装 Python。关闭窗口后，编辑器会自动停止本机回环服务并退出。请在关闭前导出需要保留的草稿。
+Windows 双击 `HelloCar-Theme-Studio.exe`，编辑器使用 WebView2 在独立窗口中运行，无需安装 Python。关闭窗口后，编辑器会自动停止本机回环服务并退出。请在关闭前导出需要保留的草稿。
 
 从源码启动需要 Python 3.10 及以上和 WebView2 运行时。执行 `python -m pip install pywebview==6.2.1` 后，双击 [tools/theme-studio.pyw](../tools/theme-studio.pyw)，或在仓库根目录运行 `pythonw tools/theme-studio.pyw`。
 
@@ -25,7 +25,7 @@ Windows 双击 `HyperCar-Theme-Studio.exe`，编辑器使用 WebView2 在独立�
 开发者可用 `python -m unittest discover -s tools -p test_theme_studio.py` 测试文件交换。Windows 安装 PyInstaller 6 后，在项目根目录打包单文件版。
 
 ```powershell
-python -m PyInstaller --onefile --windowed --icon "$PWD/tools/theme_editor/studio.ico" --name HyperCar-Theme-Studio --distpath release --specpath release --workpath release/build --add-data "$PWD/tools/theme_editor:theme_editor" --add-data "$PWD/themes/builtin/desktops:themes/builtin/desktops" --add-data "$PWD/themes/community:themes/community" "$PWD/tools/theme_studio.py"
+python -m PyInstaller --onefile --windowed --icon "$PWD/tools/theme_editor/studio.ico" --name HelloCar-Theme-Studio --distpath release --specpath release --workpath release/build --add-data "$PWD/tools/theme_editor:theme_editor" --add-data "$PWD/themes/builtin/desktops:themes/builtin/desktops" --add-data "$PWD/themes/community:themes/community" "$PWD/tools/theme_studio.py"
 ```
 
 ## 在手机间分享
@@ -235,7 +235,7 @@ python tools/theme_catalog.py --check
 两个组件都支持 `"dial": "standard"`（默认）或 `"dial": "gt"`。GT 表盘会在区域内等比居中，建议搭配 `"finish": "clear", "border": 0, "radius": 0`。速度光弧的满刻度是 240 km/h，数字仍按实际读数显示。罗盘上方固定为北，橙红指针跟随行进方向。数据不可用时保留刻度，隐藏速度光弧或方向指针。
 
 - 两个组件共享同一数据源，优先使用本次 Wi-Fi iAP2 会话的车机 GPS。收到有效车速（包括 0）时只采用这一帧的航向，避免混用手机和车机数据。
-- 车机未提供有效车速或数据满 3 秒后，若 HyperCar 已有精确位置权限，宿主通过 Android 被动定位复用导航等应用正在接收的手机 GPS。只接收本次监听开始后的新数据，不主动开启 GPS，不使用天气缓存、网络定位、模拟位置或手机磁力计。
+- 车机未提供有效车速或数据满 3 秒后，若 HelloCar 已有精确位置权限，宿主通过 Android 被动定位复用导航等应用正在接收的手机 GPS。只接收本次监听开始后的新数据，不主动开启 GPS，不使用天气缓存、网络定位、模拟位置或手机磁力计。
 - 没有其它应用在使用 GPS、定位权限不足、系统限制后台定位或数据过期时显示「—」。车机恢复、组件退出或投屏断开后停止被动监听。
 
 地图、音乐、应用、横向 Dock、竖向 Dock 的最低空间依次为 270×155、210×212、200×164、240×68、86×200 个车机 UI dp。只有地图可以延伸至 Dock 下方。地图必须留出连续的 270×155 dp 可操作区域，并包含地图中央的 44×44 dp。透明组件也占用触摸区域。音乐和应用窗口交替出现，可共用位置，宿主分别检查两种状态。若布局不满足要求，该屏幕使用标准布局。先在 1280×480 的基准布局检查，再验证窄屏、超宽屏、圆角和左右侧控件。

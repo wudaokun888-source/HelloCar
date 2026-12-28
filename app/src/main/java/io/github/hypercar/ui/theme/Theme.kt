@@ -80,7 +80,7 @@ val LocalGradients = staticCompositionLocalOf { gradientsFor(DarkAppPalette) }
 val LocalGlass = staticCompositionLocalOf { glassFor(DarkAppPalette) }
 
 @Composable
-fun HyperCarTheme(
+fun HelloCarTheme(
     mode: AppThemeMode = AppThemeMode.System,
     content: @Composable () -> Unit,
 ) {
@@ -130,7 +130,7 @@ fun HyperCarTheme(
         LocalGradients provides gradients,
         LocalGlass provides glass,
     ) {
-        MaterialTheme(colorScheme = colorScheme, typography = HyperCarTypography, content = content)
+        MaterialTheme(colorScheme = colorScheme, typography = HelloCarTypography, content = content)
     }
 }
 
@@ -139,7 +139,7 @@ fun HyperCarTheme(
  * 用工程网格替代原来的色雾渐变，与玻璃拟态彻底切割。
  */
 @Composable
-fun HyperCarBackground(modifier: Modifier = Modifier) {
+fun HelloCarBackground(modifier: Modifier = Modifier) {
     val p = LocalAppPalette.current
     Canvas(modifier = modifier.fillMaxSize()) {
         drawRect(p.background)

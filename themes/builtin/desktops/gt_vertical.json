@@ -2,7 +2,7 @@
   "api": 1,
   "id": "gt_vertical",
   "name": "星轨 · GT 竖屏",
-  "author": "HyperCar",
+  "author": "HelloCar",
   "version": 1,
   "description": "俯视跑车与夜光双表，地图居中，音乐和 Dock 在下方。横屏时自动切为左右分栏。",
   "style": "crystal",

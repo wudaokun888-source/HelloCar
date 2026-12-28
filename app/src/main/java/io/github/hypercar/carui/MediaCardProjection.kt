@@ -9,7 +9,7 @@ import android.view.Display
 import android.view.MotionEvent
 import android.view.Surface
 import io.github.hypercar.R
-import io.github.hypercar.session.HyperCarRepo
+import io.github.hypercar.session.HelloCarRepo
 import io.github.hypercar.shizuku.ExecResult
 import io.github.hypercar.shizuku.ShellDispatchCancelled
 import io.github.hypercar.shizuku.ShizukuTools
@@ -167,7 +167,7 @@ internal class MediaCardProjection(
                     val collapseFailed = compact != null && !request.expanded && !reusePlayerMode &&
                         !window.collapse(compact.id, windowShell(request, compact))
                     if (!isCurrent(request)) return@withLock
-                    if (collapseFailed) HyperCarRepo.log("VIDEO-CARD: package=$packageName display=$displayId fitting existing window after collapse failed")
+                    if (collapseFailed) HelloCarRepo.log("VIDEO-CARD: package=$packageName display=$displayId fitting existing window after collapse failed")
                     val target = display
                     if (target != null) {
                         surfaceHandoff.beginUpdate(texture)
@@ -194,7 +194,7 @@ internal class MediaCardProjection(
                                 attachment = Attachment(request, surface, target.id, output)
                                 attached = true
                                 markWindowReady(request, target, output)
-                                HyperCarRepo.log("VIDEO-CARD: package=$packageName surface reattached display=$displayId " +
+                                HelloCarRepo.log("VIDEO-CARD: package=$packageName surface reattached display=$displayId " +
                                     "size=${reuseSize.width}x${reuseSize.height} dpi=${reuseSize.dpi} musicCard=${request.inMusicCard} region=${output.region}")
                                 return@withLock
                             }
@@ -228,7 +228,7 @@ internal class MediaCardProjection(
                 return false
             }
             weChatTabletFailed = true
-            HyperCarRepo.log("VIDEO-CARD: package=$packageName tablet layout unavailable; retrying landscape")
+            HelloCarRepo.log("VIDEO-CARD: package=$packageName tablet layout unavailable; retrying landscape")
         }
         return tryOpen(request, surface, weChatTablet = false)
     }
@@ -274,7 +274,7 @@ internal class MediaCardProjection(
         // Leave Android's task migration enabled if the display owner dies or cleanup cannot run.
         val created = SpikeShell.createMediaCardDisplay(surface, viewport.width, viewport.height, viewport.dpi).getOrElse {
             if (!weChatTablet) reportFailure(request, R.string.car_projection_shizuku_failed)
-            HyperCarRepo.log("VIDEO-CARD: display failed package=$packageName result=${it.message?.take(120)}")
+            HelloCarRepo.log("VIDEO-CARD: display failed package=$packageName result=${it.message?.take(120)}")
             return false
         }
         val id = created.id
@@ -376,7 +376,7 @@ internal class MediaCardProjection(
                 if (!canLaunch()) return false
                 if (!coldStart && (before == null || !MediaTaskWindow.sameMusicTask(before, after))) {
                     reportFailure(request, R.string.car_projection_task_failed)
-                    HyperCarRepo.log("VIDEO-CARD: package=$packageName skip ambiguous or changed player task")
+                    HelloCarRepo.log("VIDEO-CARD: package=$packageName skip ambiguous or changed player task")
                     return false
                 }
                 before
@@ -401,7 +401,7 @@ internal class MediaCardProjection(
             if (window.customFreeform && result.ok && !request.powerBlocked && !(confirmed && windowUsable) &&
                 MediaTaskWindow.canRetryExitedApp(packageName, ::active) && readyToLaunch("retry")
             ) {
-                HyperCarRepo.log("VIDEO-CARD: package=$packageName display=$id retry after task exit")
+                HelloCarRepo.log("VIDEO-CARD: package=$packageName display=$id retry after task exit")
                 result = launchApp()
                 confirmed = (result.ok || result.unconfirmed) && confirming() && confirmApp()
             }
@@ -435,7 +435,7 @@ internal class MediaCardProjection(
                     else -> R.string.car_projection_app_failed
                 }) { error.value == null } // A failed power retry may have already reported the cause.
             }
-            HyperCarRepo.log("VIDEO-CARD: package=$packageName display=$id size=${viewport.width}x${viewport.height} dpi=${viewport.dpi} tablet=$weChatTablet ready=$launched " +
+            HelloCarRepo.log("VIDEO-CARD: package=$packageName display=$id size=${viewport.width}x${viewport.height} dpi=${viewport.dpi} tablet=$weChatTablet ready=$launched " +
                 "taskConfirmed=$taskConfirmed handoff=${!launched && taskConfirmed && handingOff()} region=${output?.region} result=${result.detail.take(300)}")
             return launched
         } finally {
@@ -595,7 +595,7 @@ internal class MediaCardProjection(
             request.lastPowerState = after
             request.firstFrameSeen = last >= 0
             val age = if (last < 0) -1L else (now - last).coerceAtLeast(0L)
-            HyperCarRepo.log("VIDEO-CARD: event=projection_power role=app package=$packageName " +
+            HelloCarRepo.log("VIDEO-CARD: event=projection_power role=app package=$packageName " +
                 "display=${target.id} card=${request.inMusicCard} phase=$phase cycle=${page.screenCycle} session=$receiverSession " +
                 "before=$before after=$after frameAgeMs=$age followUp=$followUp ${result.orEmpty()}")
         }
@@ -726,7 +726,7 @@ internal class MediaCardProjection(
                                     windowViewport.value = null
                                 }
                             }
-                            HyperCarRepo.log("VIDEO-CARD: display=${target.id} task=$task requested resize after late bounds=$bounds")
+                            HelloCarRepo.log("VIDEO-CARD: display=${target.id} task=$task requested resize after late bounds=$bounds")
                         }
                         sent
                     }
@@ -768,7 +768,7 @@ internal class MediaCardProjection(
                 return false
             }
         }
-        HyperCarRepo.log("VIDEO-CARD: package=$packageName display=${target.id} landscapePreparation=${prepared.ready} freeform=${window.customFreeform}")
+        HelloCarRepo.log("VIDEO-CARD: package=$packageName display=${target.id} landscapePreparation=${prepared.ready} freeform=${window.customFreeform}")
         return current()
     }
 
@@ -787,7 +787,7 @@ internal class MediaCardProjection(
                 )
                 window.projectedRegion != null
             } else MediaTaskWindow.awaitLandscapeFullscreen(target.id, packageName, viewport.width, viewport.height, current)
-            HyperCarRepo.log("VIDEO-CARD: package=$packageName display=${target.id} landscapeWindow=$ready " +
+            HelloCarRepo.log("VIDEO-CARD: package=$packageName display=${target.id} landscapeWindow=$ready " +
                 "freeform=${window.customFreeform} region=${window.projectedRegion}")
             return ready
         }
@@ -802,7 +802,7 @@ internal class MediaCardProjection(
         }.getOrDefault(false)
         if (!current()) return false
         val usable = expanded || window.resetFullscreen(target.id, exec)
-        HyperCarRepo.log("VIDEO-CARD: package=$packageName display=$displayId expandedWindow=$expanded")
+        HelloCarRepo.log("VIDEO-CARD: package=$packageName display=$displayId expandedWindow=$expanded")
         return usable || !stabilizeExpandedWindow
     }
 
@@ -845,7 +845,7 @@ internal class MediaCardProjection(
                 }
                 MediaTaskWindow.restoreBeforeRelease(
                     target.id, pkg, previous, fullscreen, orientation, closeTasks, expectedDestinations,
-                    reportWindow = { HyperCarRepo.log("VIDEO-CARD: package=$pkg window restore: $it") },
+                    reportWindow = { HelloCarRepo.log("VIDEO-CARD: package=$pkg window restore: $it") },
                     moveTasksBeforeReset = moveTasksBeforeReset,
                     systemReturn = systemReturn,
                     keepNewTasksOnDisplay = policy.keepNewTasks, guard = guard, exec = shell,
@@ -855,10 +855,10 @@ internal class MediaCardProjection(
                 val released = if (finishCardTasks) MediaTaskWindow.closeMusicCard(target.id, pkg, previous,
                     closeOnRemoval = { target.owner.closeMediaCardDisplay(target.id) },
                     releaseDisplay = { target.owner.releaseDisplayById(target.id) },
-                    report = { HyperCarRepo.log("VIDEO-CARD: package=$pkg display=${target.id} close $it") },
+                    report = { HelloCarRepo.log("VIDEO-CARD: package=$pkg display=${target.id} close $it") },
                     guard = guard, exec = shell,
                 ) else target.owner.releaseDisplayById(target.id).startsWith("OK")
-                if (released) HyperCarRepo.log("VIDEO-CARD: package=$pkg display=${target.id} released")
+                if (released) HelloCarRepo.log("VIDEO-CARD: package=$pkg display=${target.id} released")
                 released
             },
         )
@@ -871,14 +871,14 @@ internal class MediaCardProjection(
         attachment = null
         try {
             if (!handoffs.cleanUp(pkg, lease, cleanup::attempt)) {
-                HyperCarRepo.log("VIDEO-CARD: package=$pkg display=${target.id} cleanup pending")
+                HelloCarRepo.log("VIDEO-CARD: package=$pkg display=${target.id} cleanup pending")
                 scope.launch {
                     var retryMs = 500L
                     do {
                         delay(retryMs)
                         retryMs = (retryMs * 2).coerceAtMost(10_000L)
                     } while (!handoffs.cleanUp(pkg, lease, cleanup::attempt))
-                    HyperCarRepo.log("VIDEO-CARD: package=$pkg display=${target.id} cleanup finished")
+                    HelloCarRepo.log("VIDEO-CARD: package=$pkg display=${target.id} cleanup finished")
                 }
             }
         } finally {

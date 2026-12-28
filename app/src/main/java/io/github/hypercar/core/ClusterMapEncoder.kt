@@ -24,7 +24,7 @@ import io.github.hypercar.navigation.BaiduNavigation
 import io.github.hypercar.navigation.CarWithNavigation
 import io.github.hypercar.navigation.NavigationCue
 import io.github.hypercar.navigation.clusterBannerText
-import io.github.hypercar.session.HyperCarRepo
+import io.github.hypercar.session.HelloCarRepo
 import io.github.hypercar.shizuku.ShizukuTools
 import io.github.hypercar.spike.InstrumentMapCapture
 import io.github.hypercar.spike.SpikeCaster
@@ -94,30 +94,30 @@ class ClusterMapEncoder private constructor(
         private val etaFormat = DateTimeFormatter.ofPattern("HH:mm")
 
         private fun observeMap(bound: Boolean) = synchronized(videoState) {
-            val provider = HyperCarRepo.selfInstrumentProvider
-            val routes = videoState.routesFor(HyperCarRepo.projectionOwner.value, provider)
+            val provider = HelloCarRepo.selfInstrumentProvider
+            val routes = videoState.routesFor(HelloCarRepo.projectionOwner.value, provider)
             val now = SystemClock.elapsedRealtime()
-            val gateway = HyperCarRepo.carWithInstrumentMapAllowed
+            val gateway = HelloCarRepo.carWithInstrumentMapAllowed
             val route = when {
                 gateway -> routes.carWith.update(CarWithNavigation.snapshot())
                 provider == MapProvider.BAIDU -> routes.baidu.update(BaiduNavigation.snapshot(now))
                 provider == MapProvider.AMAP_AUTO -> routes.autoRoute.update(AmapAutoNavigation.snapshot(now))
                 else -> routes.self.update(now, AmapLinkNavigation.clusterRoute(now), AmapNavigation.clusterRoute(now))
             }
-            val allowed = HyperCarRepo.instrumentMapAllowed && (!gateway || SpikeShell.mapServiceBinder != null)
+            val allowed = HelloCarRepo.instrumentMapAllowed && (!gateway || SpikeShell.mapServiceBinder != null)
             videoState.observe(route, allowed, bound, CarReceiverUi.state.value.limits.blockMapApp, gateway)
         }
 
         private fun currentMap(): MapInput? = when {
-            HyperCarRepo.selfInstrumentMapAllowed -> MapPreview.currentInstrumentMap()?.let(::SelfMap)
-            HyperCarRepo.carWithInstrumentMapAllowed -> CarWithInstrumentMap.current()?.let(::CarWithMap)
+            HelloCarRepo.selfInstrumentMapAllowed -> MapPreview.currentInstrumentMap()?.let(::SelfMap)
+            HelloCarRepo.carWithInstrumentMapAllowed -> CarWithInstrumentMap.current()?.let(::CarWithMap)
             else -> null
         }
 
         internal fun foregroundEntry(): Long {
             if (CarReceiverUi.state.value.limits.blockMapApp) return 0
-            if (HyperCarRepo.carWithInstrumentMapAllowed) return CarWithInstrumentMap.foregroundEntry * 2
-            if (!HyperCarRepo.selfInstrumentMapAllowed) return 0
+            if (HelloCarRepo.carWithInstrumentMapAllowed) return CarWithInstrumentMap.foregroundEntry * 2
+            if (!HelloCarRepo.selfInstrumentMapAllowed) return 0
             val page = MapController.touchPageStamp()
             val binding = MapPreview.currentInstrumentMap() ?: return 0
             return if (page.map && MapController.fullscreenInputActive && binding.presentation == MapPresentation.FULLSCREEN &&
@@ -128,9 +128,9 @@ class ClusterMapEncoder private constructor(
         internal fun mapObservation(): LongArray {
             val card = currentMap()
             val map = observeMap(card?.isCurrent() == true)
-            val revision = if (HyperCarRepo.carWithInstrumentMapAllowed) ShizukuTools.currentGrant?.revision else null
+            val revision = if (HelloCarRepo.carWithInstrumentMapAllowed) ShizukuTools.currentGrant?.revision else null
             return map.nativeFields(card?.generation ?: 0L, revision,
-                xiaomiDisplay = map.waitingForDisplay && HyperCarRepo.xiaomiInstrumentMapSelected)
+                xiaomiDisplay = map.waitingForDisplay && HelloCarRepo.xiaomiInstrumentMapSelected)
         }
 
         internal fun hasMapImage(cardGeneration: Long, w: Int, h: Int): Boolean {
@@ -152,15 +152,15 @@ class ClusterMapEncoder private constructor(
 
         // Codec enumeration can block. Do not advertise an offer from a retired grant.
         private inline fun canOfferMap(checkCodec: () -> Boolean): Boolean {
-            val provider = HyperCarRepo.selfInstrumentProvider
+            val provider = HelloCarRepo.selfInstrumentProvider
             if (provider == MapProvider.BAIDU) {
                 val grant = ShizukuTools.verifyGrant() ?: return false
-                return checkCodec() && HyperCarRepo.selfInstrumentProvider == provider &&
+                return checkCodec() && HelloCarRepo.selfInstrumentProvider == provider &&
                     ShizukuTools.verifyGrant() === grant
             }
             if (provider != null) return checkCodec()
-            val access = HyperCarRepo.verifyInstrumentMapAccess() ?: return false
-            return checkCodec() && HyperCarRepo.verifyInstrumentMapAccess() === access
+            val access = HelloCarRepo.verifyInstrumentMapAccess() ?: return false
+            return checkCodec() && HelloCarRepo.verifyInstrumentMapAccess() === access
         }
 
         internal fun capable(): Boolean = canOfferMap {
@@ -303,21 +303,21 @@ class ClusterMapEncoder private constructor(
 
     private fun ucarInset(source: MapInput, active: Boolean): Float {
         val dpi = (source as? SelfMap)?.phoneUCarDpi ?: return 0f
-        if (!HyperCarRepo.bmwId85InstrumentSession) return 0f
+        if (!HelloCarRepo.bmwId85InstrumentSession) return 0f
         return layout.phoneUCarInset(source.width, source.height, dpi, active)
     }
 
     private fun beginProbe(capture: CaptureLog, sync: Boolean): ClusterPixelProbe.Sample? {
-        val enabled = HyperCarRepo.instrumentPixelDiagnostics
+        val enabled = HelloCarRepo.instrumentPixelDiagnostics
         if (!enabled || lastCaptureLog != capture) pixels.reset()
         if (!enabled) return null
         return pixels.begin(SystemClock.elapsedRealtime(), layout, gpu = capture.gpu, sync = sync)
     }
 
     private fun logProbe(probe: ClusterPixelProbe.Sample?, source: MapInput, guidance: Long, size: Int) {
-        if (probe == null || !HyperCarRepo.instrumentPixelDiagnostics) return
+        if (probe == null || !HelloCarRepo.instrumentPixelDiagnostics) return
         pixels.record(probe)?.let { report ->
-            HyperCarRepo.log("CLUSTER-PIXELS: card=${source.generation} scene=${lastCaptureLog?.scene} night=$mapNight " +
+            HelloCarRepo.log("CLUSTER-PIXELS: card=${source.generation} scene=${lastCaptureLog?.scene} night=$mapNight " +
                 "guidance=$guidance encoded=${size}B gpu=${probe.gpu} $report")
         }
     }
@@ -355,7 +355,7 @@ class ClusterMapEncoder private constructor(
             val placement = layout.placement(plan, source.width, source.height, fullscreenGuidance, before.routeActive, inset)
             if (lastCaptureLog != capture) {
                 lastCaptureLog = capture
-                HyperCarRepo.log("CLUSTER: map sample card=${capture.card} area=${areaWidth}x$areaHeight " +
+                HelloCarRepo.log("CLUSTER: map sample card=${capture.card} area=${areaWidth}x$areaHeight " +
                     "sample=${map.width}x${map.height} nativeCrop=${capture.nativeCrop} " +
                     "source=${source.width}x${source.height} crop=(${plan.left},${plan.top},${plan.width},${plan.height}) " +
                     "fallbackCrop=${crop?.toShortString() ?: "none"} zoom=${placement.zoom} ucarInset=$inset fullscreenGuidance=$fullscreenGuidance routeActive=${before.routeActive} " +
@@ -378,7 +378,7 @@ class ClusterMapEncoder private constructor(
     }
 
     private fun prepareOverlay(cue: NavigationCue?, options: Int) {
-        val resources = HyperCarRepo.applicationResources
+        val resources = HelloCarRepo.applicationResources
         if (!layout.showGuidanceOverlay || cue == null || resources == null) {
             overlays.update(null)
             return
@@ -504,7 +504,7 @@ class ClusterMapEncoder private constructor(
         gpuFrames++
         if (lastCaptureLog != capture) {
             lastCaptureLog = capture
-            HyperCarRepo.log("CLUSTER: gpu zero-copy card=${capture.card} area=${bounds.width}x${bounds.height} " +
+            HelloCarRepo.log("CLUSTER: gpu zero-copy card=${capture.card} area=${bounds.width}x${bounds.height} " +
                 "source=${source.width}x${source.height} crop=(${plan.left},${plan.top},${plan.width},${plan.height}) " +
                 "visible=($visLeft,$visTop,$visW,$visH) zoom=${placement.zoom} ucarInset=$inset safe=${layout.safe} " +
                 "fullscreenGuidance=$fullscreenGuidance routeActive=${currentObs.routeActive} overlayAllowed=${layout.showGuidanceOverlay}")
@@ -563,7 +563,7 @@ class ClusterMapEncoder private constructor(
 
     fun clearSample(requireReady: Boolean): ByteArray? {
         pixels.reset()
-        fun permitted() = HyperCarRepo.instrumentMapAllowed && card.verifySample() && isCardCurrent() &&
+        fun permitted() = HelloCarRepo.instrumentMapAllowed && card.verifySample() && isCardCurrent() &&
             (mapSample() != null) == requireReady
         if (!permitted()) return null
         caster.requestSyncFrame()
@@ -591,7 +591,7 @@ class ClusterMapEncoder private constructor(
             val gpu = boundGpuBridge != null
             val gridAge = if (gpu || bytes == null || gridChangedAt == 0L) -1L else now - gridChangedAt
             // Rust CLUSTER-PERF and CLUSTER-FEEDBACK use CLOCK_MONOTONIC, excluding deep sleep.
-            HyperCarRepo.log("CLUSTER: source progress monoMs=${System.nanoTime() / 1_000_000} grid_unchanged_ms=$gridAge " +
+            HelloCarRepo.log("CLUSTER: source progress monoMs=${System.nanoTime() / 1_000_000} grid_unchanged_ms=$gridAge " +
                 "gpu_frames=$gpuFrames capture_misses=$captureMisses codec_timeouts=$codecTimeouts " +
                 "discarded_callbacks=${samples.discarded} $report")
         }

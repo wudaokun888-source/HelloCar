@@ -172,7 +172,7 @@ internal class ThemeInitialization {
 }
 
 internal object ThemeLibrary {
-    private const val BASE = "https://raw.githubusercontent.com/fw867/hypercar/main/themes/"
+    private const val BASE = "https://raw.githubusercontent.com/wudaokun888-source/HelloCar/main/themes/"
     private const val PREFS = "desktop_theme_downloads"
     private const val SOURCE_PREFIX = "source:" // ':' is never valid in a theme ID.
     private const val PENDING_IMAGES = "source::removed-images"

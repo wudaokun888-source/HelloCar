@@ -35,7 +35,7 @@ import io.github.hypercar.bluetooth.shouldDiscoverForCarAcl
 import io.github.hypercar.bluetooth.DiscoverabilityHandoff
 import io.github.hypercar.bluetooth.SystemDiscoverabilityPrompt
 import io.github.hypercar.bluetooth.firstPairingDiscoverabilityReady
-import io.github.hypercar.autowake.HyperCarService
+import io.github.hypercar.autowake.HelloCarService
 import io.github.hypercar.carui.CarUiCaster
 import io.github.hypercar.carui.HomeStartFailure
 import io.github.hypercar.carui.CarMediaKeys
@@ -119,14 +119,14 @@ import io.github.hypercar.iap2.Id6CaffProbeRounds
  * 会话总管：上车秒连的完整链路。
  *
  * 时序（与 docs/AUTO-CONNECT.md 的 cardeck 链路同源，协商已下沉 Rust）：
- *  车机蓝牙 ACL 连上 → （清单静态接收器冷启动进程）→ HyperCarService FGS
+ *  车机蓝牙 ACL 连上 → （清单静态接收器冷启动进程）→ HelloCarService FGS
  *    → [AutoStart.handler] → [connect]
  *    → iAP2 协商（0x5703 热点凭据 / 0x4301 AirPlay 端点）
- *    → HyperCar 专属局域网请求 + bindProcessToNetwork
+ *    → HelloCar 专属局域网请求 + bindProcessToNetwork
  *    → 连 AirPlay 控制端口 → detachFd 移交 Rust → Rust 内完成全部 AirPlay 协商
  *    → 本机自绘界面自采自编，经 nativePushVideoFrame / nativePushAudioPcm 投喂 Rust
  */
-object HyperCarRepo {
+object HelloCarRepo {
     private val proactiveActivation = AtomicReference<ProactiveActivation?>(null)
     private val connectionDiagnostics = ConnectionDiagnostics(SystemClock::elapsedRealtime)
     @Volatile private var wifiLosses = WifiLossSnapshots<Network>(0L)
@@ -938,10 +938,10 @@ object HyperCarRepo {
             installCrashHandler()
             scope.launch {
                 // Restore history before publishing any new entries, off the startup thread.
-                runCatching { diskLogs.recoverCrash() }.onFailure { AsyncLogcat.e("HyperCar", "Crash recovery failed", it) }
-                runCatching { restoreDiskLogTail() }.onFailure { AsyncLogcat.w("HyperCar", "Log restore failed", it) }
-                runCatching { diskLogs.append(listOf("===== HyperCar 启动 =====")) }
-                    .onFailure { AsyncLogcat.w("HyperCar", "Log open failed", it) }
+                runCatching { diskLogs.recoverCrash() }.onFailure { AsyncLogcat.e("HelloCar", "Crash recovery failed", it) }
+                runCatching { restoreDiskLogTail() }.onFailure { AsyncLogcat.w("HelloCar", "Log restore failed", it) }
+                runCatching { diskLogs.append(listOf("===== HelloCar 启动 =====")) }
+                    .onFailure { AsyncLogcat.w("HelloCar", "Log open failed", it) }
                 logs.run()
             }
             scope.launch {
@@ -985,7 +985,7 @@ object HyperCarRepo {
             scope.launch {
                 for (signal in mediaSummaryWrites) {
                     runCatching { summaries.saveCurrent(connectionDiagnostics) }
-                        .onFailure { AsyncLogcat.w("HyperCar", "Media summary write failed", it) }
+                        .onFailure { AsyncLogcat.w("HelloCar", "Media summary write failed", it) }
                 }
             }
             // 环境自述：设备/系统/SDK/App 版本一次写进日志（导出时也会再写一份到文件头）。
@@ -1071,9 +1071,9 @@ object HyperCarRepo {
                             nudgeInvitationDiscovery(app, "ACL 连上", expectedAttempt = attempt,
                                 discoverableArmed = ticketPending)
                         }
-                    } else if (!HyperCarService.isRunning && edgeForService != null) {
+                    } else if (!HelloCarService.isRunning && edgeForService != null) {
                         runCatching {
-                            app.startForegroundService(HyperCarService.startIntent(app, device, edgeForService))
+                            app.startForegroundService(HelloCarService.startIntent(app, device, edgeForService))
                         }.onFailure {
                             // FGS 被系统拦（未授悬浮窗等）：降级直接连接（进程可能被回收）
                             log("AUTO: FGS 启动被拦（${it.message}）——降级直接拉起会话")
@@ -1586,8 +1586,8 @@ object HyperCarRepo {
                                 // An automatic foreground wake may already hold session locks.
                                 // Return it to standby without clearing the paired iAP2 endpoint.
                                 if (serviceStart?.source != null && clickedAttempt == connectionAttemptId &&
-                                    HyperCarService.isRunning && !hasCurrentSession) {
-                                    runCatching { context.startForegroundService(HyperCarService.listenIntent(context)) }
+                                    HelloCarService.isRunning && !hasCurrentSession) {
+                                    runCatching { context.startForegroundService(HelloCarService.listenIntent(context)) }
                                         .onFailure { log("AUTO: standby notification failed: ${it.message}") }
                                 }
                                 log("STARTUP: 等待 Shizuku 授权恢复，保留自动连接设置")
@@ -1850,7 +1850,7 @@ object HyperCarRepo {
         connectionDiagnostics.report().lastOrNull()?.let(::log)
         updateCarProfileGuard(context)
         val attempt = connectionAttemptId
-        runCatching { context.startForegroundService(HyperCarService.sessionIntent(context, attempt)) }
+        runCatching { context.startForegroundService(HelloCarService.sessionIntent(context, attempt)) }
             .onFailure { log("SERVICE: 会话保活启动失败：${it.message}") }
         // 阶段计时基准：之后每条 CONNECT 日志都带 +Nms，一眼看出卡在哪一步
         sessionStageStart = System.currentTimeMillis()
@@ -2406,7 +2406,7 @@ object HyperCarRepo {
         cachedHotspotAcl.disconnected()
         stopStandbyListening(standbyReady = false, keepNotification = true)
         CarCompanionWake.sync(context)
-        runCatching { context.startForegroundService(HyperCarService.listenIntent(context)) }
+        runCatching { context.startForegroundService(HelloCarService.listenIntent(context)) }
             .onFailure { log("SERVICE: 暂停通知启动失败：${it.message}") }
     }
 
@@ -2440,7 +2440,7 @@ object HyperCarRepo {
         }
         if (standbyEndpoint.get()?.sourceIsCurrent == true) connectAutomatically(context, "standby-iap2")
         if (coordinator.isRunning) {
-            runCatching { context.startForegroundService(HyperCarService.listenIntent(context)) }
+            runCatching { context.startForegroundService(HelloCarService.listenIntent(context)) }
                 .onFailure { log("SERVICE: 后台监听保活启动失败：${it.message}") }
             log("AUTO: 待机监听已启用，等待车机；尚未发起 AirPlay 会话")
             updateCarProfileGuard(context)
@@ -2465,7 +2465,7 @@ object HyperCarRepo {
         coordinator.keepIdentityOnly()
         io.github.hypercar.carui.MusicNotificationListener.sync(context)
         if (coordinator.isRunning) {
-            runCatching { context.startForegroundService(HyperCarService.identityIntent(context)) }
+            runCatching { context.startForegroundService(HelloCarService.identityIntent(context)) }
                 .onFailure { log("SERVICE: 身份声明保活启动失败 ${it.message}") }
             log("AUTO: 休眠中仅保留 iPhone/CarPlay 服务声明，不扫描、不拨号、不进行 iAP2 握手")
         }
@@ -3324,7 +3324,7 @@ object HyperCarRepo {
         val epoch = diagnosticLogEpoch() ?: return
         val snapshot = trace.record(losses.attempt, network.networkHandle, event, at, engine, epoch) ?: return
         val wall = System.currentTimeMillis()
-        val locks = HyperCarService.sessionLockState()
+        val locks = HelloCarService.sessionLockState()
         val visible = phoneUiVisible.value
         // Power queries cross Binder. Keep them off the control socket and connectivity callbacks.
         scope.launch {
@@ -3997,8 +3997,8 @@ object HyperCarRepo {
         var retriedLostHotspot = false
         fun fail(reason: String) {
             val loss = failureActivation?.wifiLoss ?: recoveryLoss
-            if (loss != null) HyperCarRepo.fail(reason, diagnosticId, endOldRfcomm = loss.rfcommClose)
-            else HyperCarRepo.fail(reason, diagnosticId)
+            if (loss != null) HelloCarRepo.fail(reason, diagnosticId, endOldRfcomm = loss.rfcommClose)
+            else HelloCarRepo.fail(reason, diagnosticId)
         }
         var startup = StartupRequirements.read(context)
         if (!manual && startup.waitingOnlyForShizuku) {
@@ -4620,7 +4620,7 @@ object HyperCarRepo {
                         candidate = if (retryTarget != null && !sessionHadLink) {
                             withTimeoutOrNull(retryUntil - SystemClock.elapsedRealtime()) { awaitEndpoint() }.also {
                                 if (it == null) {
-                                    HyperCarRepo.fail(KnownWifiWaitCopy.invitationTimeout(invitationWifiFailure),
+                                    HelloCarRepo.fail(KnownWifiWaitCopy.invitationTimeout(invitationWifiFailure),
                                         diagnosticId, endOldRfcomm = null)
                                     return
                                 }
@@ -4662,7 +4662,7 @@ object HyperCarRepo {
                     val discoveryCurrent = candidate.discoveryCurrent
                     if (discoveryCurrent?.invoke() == false) continue@activation
                     if (retryTarget != null && !canRetryWifi(retryTarget)) {
-                        HyperCarRepo.fail("同车 Wi-Fi 恢复已失效", diagnosticId, allowReconnect = false, endOldRfcomm = null)
+                        HelloCarRepo.fail("同车 Wi-Fi 恢复已失效", diagnosticId, allowReconnect = false, endOldRfcomm = null)
                         return
                     }
                     if (!endpoint.sourceIsCurrent) continue@activation
@@ -5534,7 +5534,7 @@ object HyperCarRepo {
     /** 直接停止服务，避免 ACTION_STOP 再回灌 ACL 断开事件。 */
     private fun stopForegroundService() {
         val context = appContext() ?: return
-        runCatching { context.stopService(Intent(context, HyperCarService::class.java)) }
+        runCatching { context.stopService(Intent(context, HelloCarService::class.java)) }
             .onFailure { log("SERVICE: 停止前台保活失败：${it.message}") }
     }
 
@@ -6681,7 +6681,7 @@ object HyperCarRepo {
             val gate = CarHotspotReconnect.LiveJoinGate(replacingCredentials,
                 allowStation = hotspot != null && (!lincoln || hotspot.bssid != null), singleSubmission = replacingExpired)
             push(link = LinkState.Negotiating("连接车机局域网，首次请确认系统提示"))
-            log("WIFI: 加入热点 $ssid，方式=HyperCar 专用局域网（最多60s）；其它 App 保留系统互联网")
+            log("WIFI: 加入热点 $ssid，方式=HelloCar 专用局域网（最多60s）；其它 App 保留系统互联网")
             if (preferSuccessfulAp && !replacingExpired) joinDeadline = SystemClock.uptimeMillis() + WifiJoiner.SPECIFIER_WAIT_MS
             when (val result = joiner.joinCarHotspotSilently(ssid, psk,
                 deadlineMillis = joinDeadline,
@@ -9877,7 +9877,7 @@ object HyperCarRepo {
     /** Called from UI, Bluetooth, binder and native threads. Only enqueue here. */
     fun log(line: String) {
         when {
-            appCtx == null -> AsyncLogcat.i("HyperCar", line)
+            appCtx == null -> AsyncLogcat.i("HelloCar", line)
             MediaDiagnosticLog.queuesAuthenticationLine(line) -> authenticationLog.offer(line)
             MediaDiagnosticLog.queuesInputLine(line) -> mediaLog.offer(line)
             else -> logs.enqueue(line)
@@ -9916,7 +9916,7 @@ object HyperCarRepo {
     /**
      * 抓上一次运行的崩溃线索（只有 Shizuku 就绪时能读 logcat）。
      *
-     * Rust 侧 panic 会经 `nativeInitLogger` 装的 panic hook 打到 logcat（tag HyperCar-Core），
+     * Rust 侧 panic 会经 `nativeInitLogger` 装的 panic hook 打到 logcat（tag HelloCar-Core），
      * 系统崩溃记录在 crash 缓冲区，原生 abort 的证据（`Fatal signal`/`Abort message`）在
      * DEBUG/libc 里。抓回来写进日志后，不用 adb 也能看到「谁崩的、崩在哪」。
      *
@@ -9928,7 +9928,7 @@ object HyperCarRepo {
         if (!ShizukuTools.isReady || !logRecording || epoch != logs.epoch) return
         val dump = runCatching {
             ShizukuTools.exec(
-                "logcat -d -s HyperCar-Core:V -t 600; " +
+                "logcat -d -s HelloCar-Core:V -t 600; " +
                     "logcat -b crash -d -t 150; " +
                     "logcat -d -t 5000 -s DEBUG:V libc:V",
                 8_000,
@@ -9979,7 +9979,7 @@ object HyperCarRepo {
     }
 
     /**
-     * 导出日志到 `下载/HyperCar/`（MediaStore，免存储权限，文件管理器/微信可见）。
+     * 导出日志到 `下载/HelloCar/`（MediaStore，免存储权限，文件管理器/微信可见）。
      * 完成后路径写进快照 [SessionSnapshot.lastExportPath] 并落一条日志（诊断页最上方可见）。
      * 必须在后台线程调用（内部已切 IO）。
      */
@@ -10039,7 +10039,7 @@ object HyperCarRepo {
         previousMedia: List<String> = emptyList(),
         certificates: List<MfiCertificateExports.Sample> = emptyList(),
     ): String = buildString {
-        appendLine("# HyperCar 调试日志  导出于 $stamp")
+        appendLine("# HelloCar 调试日志  导出于 $stamp")
         appendLine("# 应用 $appVersion")
         appendLine("# 设备 $systemSummary")
         appendLine("# 说明：以下时间戳为本机时间；保留的落盘日志（含上一份轮转，读取失败时回退当前日志）共 ${logs.size} 行")
@@ -10053,7 +10053,7 @@ object HyperCarRepo {
         certificates.forEach { it.appendTo(this) }
     }
 
-    /** 写 `Download/HyperCar/hypercar-log-<时间戳>.txt`；Android 10+ 走 MediaStore 免权限。 */
+    /** 写 `Download/HelloCar/hypercar-log-<时间戳>.txt`；Android 10+ 走 MediaStore 免权限。 */
     private fun writeDownloadsFile(logs: List<String>, report: List<String>, previousMedia: List<String>,
                                    certificates: List<MfiCertificateExports.Sample>, clearId: Long): Result<String> = runCatching {
         val ctx = requireNotNull(appCtx) { "Repo 未初始化" }
@@ -10073,7 +10073,7 @@ object HyperCarRepo {
         val values = android.content.ContentValues().apply {
             put(android.provider.MediaStore.Downloads.DISPLAY_NAME, name)
             put(android.provider.MediaStore.Downloads.MIME_TYPE, "text/plain")
-            put(android.provider.MediaStore.Downloads.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS + "/HyperCar")
+            put(android.provider.MediaStore.Downloads.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS + "/HelloCar")
             put(android.provider.MediaStore.Downloads.IS_PENDING, 1)
         }
         val resolver = ctx.contentResolver
@@ -10093,7 +10093,7 @@ object HyperCarRepo {
             },
             discard = { resolver.delete(uri, null, null) },
         )
-        "/storage/emulated/0/Download/HyperCar/$name"
+        "/storage/emulated/0/Download/HelloCar/$name"
     }
 
     // ---------------------------------------------------------------- 常量
@@ -10413,7 +10413,7 @@ object HyperCarRepo {
     private fun waitForSystemCarLife(ctx: Context, attempt: Long): String {
         if (!carWithEntries.current(attempt) || !sessionLive.get() || connectionAttemptId != attempt) return "已跳过过期车联守候"
         val detected=StartupRequirements.systemCarLifePackage(ctx) != null
-        val message="请在手机车联中打开 CarLife+ 的无线连接并开始连接，保持页面等待，HyperCar 会自动接入。"
+        val message="请在手机车联中打开 CarLife+ 的无线连接并开始连接，保持页面等待，HelloCar 会自动接入。"
         log("SYSTEM-CARLIFE: attempt=$attempt package_detected=$detected $message")
         return message
     }

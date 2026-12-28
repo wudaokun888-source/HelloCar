@@ -238,7 +238,7 @@ pub(crate) fn bmw_initial_urls(info: &Value) -> String {
 const KAMGURGUL_IC: &str = "b7e6c5a0-2222-4000-8000-000000000002";
 const MHI2Q_IC: &str = "C1057E12-A0D1-4E20-B0C0-1057E12A0D10";
 
-// The connection still uses HyperCar's generic wire profile. Only opt in via the
+// The connection still uses HelloCar's generic wire profile. Only opt in via the
 // selected Android session, never by a receiver-supplied product name.
 fn mhi2q_fps() -> i32 {
     crate::TRANSCODER_BRIDGE.read().clone().and_then(|bridge| crate::with_env(|env|

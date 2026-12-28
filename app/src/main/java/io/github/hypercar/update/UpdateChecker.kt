@@ -2,7 +2,7 @@ package io.github.hypercar.update
 
 import android.content.Context
 import io.github.hypercar.BuildConfig
-import io.github.hypercar.session.HyperCarRepo
+import io.github.hypercar.session.HelloCarRepo
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -141,7 +141,7 @@ object UpdateCenter {
         val prefs = prefs(context)
         if (!shouldOffer(info.version, prefs.getString(KEY_DISMISSED, null))) return false
         prefs.edit().putString(KEY_DISMISSED, info.tag).putLong(KEY_LAST_CHECK, System.currentTimeMillis()).apply()
-        HyperCarRepo.log("UPDATE: 启动提醒已显示 ${info.tag}")
+        HelloCarRepo.log("UPDATE: 启动提醒已显示 ${info.tag}")
         return true
     }
 
@@ -157,7 +157,7 @@ object UpdateCenter {
             val last = prefs.getLong(KEY_LAST_CHECK, 0L)
             val now = System.currentTimeMillis()
             if (!due(enabled, last, now)) {
-                HyperCarRepo.log(if (enabled) "UPDATE: 自动检查间隔未到，距上次 ${(now - last) / 60000} 分钟" else "UPDATE: 启动检查已关闭")
+                HelloCarRepo.log(if (enabled) "UPDATE: 自动检查间隔未到，距上次 ${(now - last) / 60000} 分钟" else "UPDATE: 启动检查已关闭")
                 return
             }
         }
@@ -174,7 +174,7 @@ object UpdateCenter {
                 is UpdateUiState.Failed -> "检查失败 ${result.message.take(120)}"
                 else -> return@launch
             }
-            HyperCarRepo.log("UPDATE: startup=$startup current=$currentVersion $outcome")
+            HelloCarRepo.log("UPDATE: startup=$startup current=$currentVersion $outcome")
         }
     }
 
@@ -226,7 +226,7 @@ object UpdateCenter {
         // 只认本仓库 releases/download/ 下的资产：外站链接一律不采信。
         val owned = expected.pageUrl.substringBeforeLast("/tag/") + "/download/"
         val usable = all.filter { it.optString("browser_download_url").startsWith(owned) }
-        // 优先同名资产；名字被改过（HelloCar / HyperCar 前缀差异）时退回任意 .apk 附件。
+        // 优先同名资产；名字被改过（HelloCar / HelloCar 前缀差异）时退回任意 .apk 附件。
         val apk = usable.firstOrNull { it.optString("name") == wanted }
             ?: usable.firstOrNull { it.optString("name").endsWith(".apk", ignoreCase = true) }
         val url = apk?.optString("browser_download_url")?.takeIf { it.isNotBlank() }

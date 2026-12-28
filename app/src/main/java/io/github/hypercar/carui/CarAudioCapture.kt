@@ -7,7 +7,7 @@ import android.os.SystemClock
 import android.media.AudioManager
 import android.telephony.TelephonyManager
 import io.github.hypercar.core.RustCoreBridge
-import io.github.hypercar.session.HyperCarRepo
+import io.github.hypercar.session.HelloCarRepo
 import io.github.hypercar.spike.IPlaybackMediaRefreshAdmission
 import io.github.hypercar.spike.SpikeShell
 import java.io.DataInputStream
@@ -68,9 +68,9 @@ object CarAudioCapture {
 
     @Synchronized
     fun start(context: Context, externalSink: ((ShortArray, Int, Int, Long) -> Unit)? = null) {
-        if (externalSink == null && HyperCarRepo.corsairNativeAudio()) {
+        if (externalSink == null && HelloCarRepo.corsairNativeAudio()) {
             stop()
-            HyperCarRepo.log("CORSAIR: native music/navigation route, projection capture disabled")
+            HelloCarRepo.log("CORSAIR: native music/navigation route, projection capture disabled")
             MusicBridge.onCarAudioReady()
             return
         }
@@ -104,7 +104,7 @@ object CarAudioCapture {
         var timed = false
         var watchWechat = false
         var inputs = if (uid != null) runCatching {
-            val wechat = if (android.os.Build.VERSION.SDK_INT >= 37 && HyperCarRepo.selfCallsEnabled()) runCatching {
+            val wechat = if (android.os.Build.VERSION.SDK_INT >= 37 && HelloCarRepo.selfCallsEnabled()) runCatching {
                 val wx = context.packageManager.getApplicationInfo(WechatCalls.PACKAGE, 0).uid
                 SpikeShell.startWechatSplitCapture(owner, uid, wx, io.github.hypercar.session.WechatCallOffers)
             }.getOrNull() else null
@@ -112,19 +112,19 @@ object CarAudioCapture {
             val capture = wechat ?: runCatching { SpikeShell.startTimedAudioCapture(owner, uid) }.getOrNull()
             timed = capture != null
             capture ?: SpikeShell.startSplitAudioCapture(owner, uid)
-        }.onFailure { HyperCarRepo.log("CARUI-AUDIO: UID split unavailable: ${it.message}") }.getOrNull() else null
+        }.onFailure { HelloCarRepo.log("CARUI-AUDIO: UID split unavailable: ${it.message}") }.getOrNull() else null
         if (inputs != null && inputs.size == 2) split = true
         else {
             inputs?.forEach { runCatching { it.close() } }
             // No partial UID policy may coexist with the legacy all-playback sink.
             runCatching { SpikeShell.stopAudioCapture() }
-            if (preferSplit) HyperCarRepo.log("CARUI-AUDIO: split unavailable; fallback to one system mix, no separate navigation capture")
+            if (preferSplit) HelloCarRepo.log("CARUI-AUDIO: split unavailable; fallback to one system mix, no separate navigation capture")
             val capture = runCatching { SpikeShell.startTimedAudioCapture(owner, -1) }.getOrNull()
             timed = capture != null
             inputs = capture ?: runCatching { SpikeShell.startAudioCapture(owner) }.getOrNull()?.let { arrayOf(it) }
         }
         if (inputs == null) {
-            HyperCarRepo.log("CARUI-AUDIO: capture unavailable: ${runCatching { SpikeShell.audioCaptureStatus() }.getOrDefault("shell disconnected")}")
+            HelloCarRepo.log("CARUI-AUDIO: capture unavailable: ${runCatching { SpikeShell.audioCaptureStatus() }.getOrDefault("shell disconnected")}")
             return
         }
         val current = Pump(++captureGeneration, inputs, owner, context, split, timed, externalSink)
@@ -132,7 +132,7 @@ object CarAudioCapture {
             override fun start() = synchronized(this@CarAudioCapture) {
                 if (pump === current && current.live.get()) {
                     RustCoreBridge.nativeStartNavigationAudio(48000, 2)
-                    HyperCarRepo.log("CARUI-NAV-AUDIO: segment start source=map-uid")
+                    HelloCarRepo.log("CARUI-NAV-AUDIO: segment start source=map-uid")
                 }
             }
             override fun pcm(samples: ShortArray) = synchronized(this@CarAudioCapture) {
@@ -141,7 +141,7 @@ object CarAudioCapture {
             override fun stop() = synchronized(this@CarAudioCapture) {
                 if (pump === current && current.live.get()) {
                     RustCoreBridge.nativeStopNavigationAudio()
-                    HyperCarRepo.log("CARUI-NAV-AUDIO: segment stop; navigation tail/unduck handled by output lifecycle")
+                    HelloCarRepo.log("CARUI-NAV-AUDIO: segment stop; navigation tail/unduck handled by output lifecycle")
                 }
             }
         }) else null
@@ -159,7 +159,7 @@ object CarAudioCapture {
                 .apply { isDaemon = true; start() }
         }
         startCallMonitorLocked(current)
-        HyperCarRepo.log(if (split) "CARUI-AUDIO: split active media=exclude-map-uid navigation=map-uid; PCM48k stereo, disjoint policy sinks"
+        HelloCarRepo.log(if (split) "CARUI-AUDIO: split active media=exclude-map-uid navigation=map-uid; PCM48k stereo, disjoint policy sinks"
             else "CARUI-AUDIO: legacy system mix active PCM48k stereo; navigation included once in MEDIA")
         if (externalSink == null) MusicBridge.onCarAudioReady()
     }
@@ -210,7 +210,7 @@ object CarAudioCapture {
             }
             if (admission.isCurrent()) {
                 val queued = runCatching { SpikeShell.requestPlaybackMediaRefresh(current.owner, admission) }.getOrDefault(false)
-                HyperCarRepo.log("CARUI-AUDIO: post-call silent media capture refresh queued=$queued split=${current.split}")
+                HelloCarRepo.log("CARUI-AUDIO: post-call silent media capture refresh queued=$queued split=${current.split}")
             }
         }
     }
@@ -252,7 +252,7 @@ object CarAudioCapture {
             DataInputStream(ParcelFileDescriptor.AutoCloseInputStream(descriptor)).use { input ->
                 val bytes = ByteArray(3840)
                 while (current.live.get()) {
-                    val before = if (scopedMedia) HyperCarRepo.currentProjectionAudioDiagnosticScope() else null
+                    val before = if (scopedMedia) HelloCarRepo.currentProjectionAudioDiagnosticScope() else null
                     // Bound an in-flight read even on devices without AudioRecord timestamps.
                     val readStarted = if (current.externalSink != null) System.nanoTime() else 0L
                     val timed = lane == 0 && current.timedMedia
@@ -269,7 +269,7 @@ object CarAudioCapture {
                     val pcm = ShortArray(count / 2) { i ->
                         ((bytes[i * 2].toInt() and 255) or (bytes[i * 2 + 1].toInt() shl 8)).toShort()
                     }
-                    val after = if (scopedMedia) HyperCarRepo.currentProjectionAudioDiagnosticScope() else null
+                    val after = if (scopedMedia) HelloCarRepo.currentProjectionAudioDiagnosticScope() else null
                     val receivedBootMs = SystemClock.elapsedRealtime()
                     var peak = 0
                     var squareSum = 0.0
@@ -305,19 +305,19 @@ object CarAudioCapture {
                                 "source=${projection?.source} windowStartBootMs=${window.startBootMs} bootMs=$receivedBootMs " +
                                 "windowSamples=${window.samples} windowNonzero=${window.nonzero} rate=48000 channels=2"
                         } else ""
-                        HyperCarRepo.log("CARUI-${if (lane == 1) "NAV-AUDIO" else "AUDIO"}: samples=$samples nonzeroSamples=$nonzeroSamples peak=${window.peak} rms=${window.rms} split=${current.split} → ${if (lane == 1) "navigation PCM" else "MEDIA PCM48k stereo"}$mediaWindow")
-                        if (lane == 0) HyperCarRepo.log("CARUI-AUDIO: ${runCatching { SpikeShell.audioCaptureStatus() }.getOrDefault("shell status unavailable")}")
+                        HelloCarRepo.log("CARUI-${if (lane == 1) "NAV-AUDIO" else "AUDIO"}: samples=$samples nonzeroSamples=$nonzeroSamples peak=${window.peak} rms=${window.rms} split=${current.split} → ${if (lane == 1) "navigation PCM" else "MEDIA PCM48k stereo"}$mediaWindow")
+                        if (lane == 0) HelloCarRepo.log("CARUI-AUDIO: ${runCatching { SpikeShell.audioCaptureStatus() }.getOrDefault("shell status unavailable")}")
                     }
                 }
             }
         } catch (error: Exception) {
-            if (current.live.get()) HyperCarRepo.log("CARUI-AUDIO: lane=$lane ended: ${error.message}")
+            if (current.live.get()) HelloCarRepo.log("CARUI-AUDIO: lane=$lane ended: ${error.message}")
         } finally {
             synchronized(this) {
                 if (pump === current) {
                     retireLocked(current)
                     if (recovery.onReaderExit(wanted, current.split)) {
-                        HyperCarRepo.log("CARUI-AUDIO: split lane lost; retire both sinks and fall back to one system mix")
+                        HelloCarRepo.log("CARUI-AUDIO: split lane lost; retire both sinks and fall back to one system mix")
                         startLocked(current.context, preferSplit = false, externalSink = current.externalSink)
                     }
                 }
@@ -346,6 +346,6 @@ object CarAudioCapture {
         wanted = false
         pump?.let(::retireLocked)
         recovery.onCaptureStopped(resetRecovery)
-        HyperCarRepo.log("CARUI-AUDIO: stopped; playback routing restored")
+        HelloCarRepo.log("CARUI-AUDIO: stopped; playback routing restored")
     }
 }

@@ -70,7 +70,7 @@ import io.github.hypercar.R
 import io.github.hypercar.iap2.MfiCertificateExports
 import io.github.hypercar.session.DiagnosticLogSeverity
 import io.github.hypercar.session.GitHubFeedback
-import io.github.hypercar.session.HyperCarRepo
+import io.github.hypercar.session.HelloCarRepo
 import io.github.hypercar.ui.components.CapsuleButton
 import io.github.hypercar.ui.components.GlassPanel
 import io.github.hypercar.ui.components.GlassSwitch
@@ -271,7 +271,7 @@ private fun ControlCard(
             text = { Text(stringResource(R.string.phone_export_cert_hint, certificates.size, SUPPORT_EMAIL)) },
             confirmButton = {
                 TextButton(onClick = {
-                    HyperCarRepo.exportLogs(certificates)
+                    HelloCarRepo.exportLogs(certificates)
                     certificates = emptyList()
                 }) { Text(stringResource(R.string.phone_export_cert_include)) }
             },
@@ -378,8 +378,8 @@ private fun ControlCard(
                     scope.launch {
                         try {
                             val prepared = withContext(Dispatchers.IO) {
-                                HyperCarRepo.exportLogs()
-                                GitHubFeedback.prepare(context, HyperCarRepo.snapshots.value.recentLogs)
+                                HelloCarRepo.exportLogs()
+                                GitHubFeedback.prepare(context, HelloCarRepo.snapshots.value.recentLogs)
                             }
                             clipboard.setText(AnnotatedString(prepared.clipboard))
                             val opened = GitHubFeedback.open(context, prepared.url)

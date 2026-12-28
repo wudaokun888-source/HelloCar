@@ -25,7 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.unit.dp
-import io.github.hypercar.session.HyperCarRepo
+import io.github.hypercar.session.HelloCarRepo
 
 internal val LocalDockFocusVisible = compositionLocalOf { false }
 internal val LocalMediaHome = compositionLocalOf<CarHomeWindow?> { null }
@@ -177,7 +177,7 @@ internal class CarHomeWindow(val context: Context, private val window: Window?, 
         if (frame.masked == MotionEvent.ACTION_DOWN) downTime = now
         if (downTime == 0L) return
         val event = frame.obtain(downTime, now)
-        if (touchLogs++ < 12) HyperCarRepo.log("CARUI: dispatch(${frame.action} ${frame.x},${frame.y}) display=$displayId")
+        if (touchLogs++ < 12) HelloCarRepo.log("CARUI: dispatch(${frame.action} ${frame.x},${frame.y}) display=$displayId")
         try {
             runCatching {
                 val decor = window?.decorView ?: root

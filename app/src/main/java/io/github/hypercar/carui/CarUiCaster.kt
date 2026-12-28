@@ -16,7 +16,7 @@ import android.view.MotionEvent
 import androidx.core.content.ContextCompat
 import io.github.hypercar.core.PipelineDiagnostics
 import io.github.hypercar.core.RustCoreBridge
-import io.github.hypercar.session.HyperCarRepo
+import io.github.hypercar.session.HelloCarRepo
 import io.github.hypercar.core.MainScreenFirstFrame
 import io.github.hypercar.core.HomeStartIssue
 import io.github.hypercar.settings.HardwareVideoSupport
@@ -50,7 +50,7 @@ import java.util.concurrent.atomic.AtomicReference
  */
 object CarUiCaster {
 
-    private const val TAG = "HyperCar-CarUI"
+    private const val TAG = "HelloCar-CarUI"
     private var width = 1920
     private var height = 720
     @Volatile var plan = io.github.hypercar.settings.VideoEncodingPlan.fit(2560, 744)
@@ -132,7 +132,7 @@ object CarUiCaster {
             }
             val started = SystemClock.elapsedRealtime()
             startHomeWithRecovery(::active, { ShizukuTools.verifyGrant() != null }, onIssue, { detail ->
-                HyperCarRepo.log("CARUI-START: attempt=$attempt projection=$ticket elapsedMs=${SystemClock.elapsedRealtime() - started} $detail")
+                HelloCarRepo.log("CARUI-START: attempt=$attempt projection=$ticket elapsedMs=${SystemClock.elapsedRealtime() - started} $detail")
             }) { round ->
                 try {
                     val detail = startLocked(app, ticket, attempt, initialRound = round, current = ::active)
@@ -190,7 +190,7 @@ object CarUiCaster {
         independentPageChanged = onPageChanged
         independentFrameSink = onVideo
         independentAudioSink = { pcm, rate, channels, _ -> onAudio(pcm, rate, channels) }
-        val result = start(context) { io.github.hypercar.session.HyperCarRepo.yadeaSourceOwned }
+        val result = start(context) { io.github.hypercar.session.HelloCarRepo.yadeaSourceOwned }
         if (!running) {
             independentFrameSink = null
             independentAudioSink = null
@@ -256,7 +256,7 @@ object CarUiCaster {
         }
         val registered = runCatching {
             ContextCompat.registerReceiver(app, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
-        }.onFailure { HyperCarRepo.log("CARUI-LIFECYCLE: attempt=$attempt screen receiver unavailable: ${it.message}") }.isSuccess
+        }.onFailure { HelloCarRepo.log("CARUI-LIFECYCLE: attempt=$attempt screen receiver unavailable: ${it.message}") }.isSuccess
         var event: Pair<String, Long>? = "monitor_start" to SystemClock.elapsedRealtime()
         var previous = ""
         var pending = false
@@ -282,7 +282,7 @@ object CarUiCaster {
                 pipeline.videoStream == "READY" && pipeline.tcpState == 1 &&
                 (pipeline.tcpSampleAgeMs ?: Long.MAX_VALUE) <= 3_000 &&
                 now - snapshotAt.get() <= 3_000
-        fun log(message: String) = HyperCarRepo.log(
+        fun log(message: String) = HelloCarRepo.log(
             "CARUI-LIFECYCLE: attempt=$attempt engine=$engine elapsedMs=${SystemClock.elapsedRealtime()} " +
                 "uptimeMs=${SystemClock.uptimeMillis()} $message")
         val activitySamples = Channel<ActivitySample>(Channel.CONFLATED)
@@ -400,7 +400,7 @@ object CarUiCaster {
                 val direct = id == DirectCarHome.OUTPUT_ID
                 val display = if (direct) null else displays?.getDisplay(id)
                 val homeState = if (direct) "home=windowless" else displayState(id, display)
-                val pipeline = HyperCarRepo.snapshots.value.pipeline
+                val pipeline = HelloCarRepo.snapshots.value.pipeline
                 val now = SystemClock.elapsedRealtime()
                 if (pipeline !== lastSnapshot) {
                     if (lastSnapshot?.let { it.generation != pipeline.generation || it.rebuilds != pipeline.rebuilds } == true) {
@@ -623,7 +623,7 @@ object CarUiCaster {
                     displayService === userService && SpikeShell.userServiceBinder === userService &&
                     ShizukuTools.isReady && pageRequest != null &&
                     MapController.stablePageRequest(sourcePage) === pageRequest &&
-                    HyperCarRepo.snapshots.value.pipeline.screenOwned == true
+                    HelloCarRepo.snapshots.value.pipeline.screenOwned == true
                 val missing = canRepair && privateHome == null && !sourcePage.map && mounted == null
                 val missingOwner = if (missing) Triple(sourcePage, pageRequest, binding) else null
                 if (missingHome.observe(uptime, id, missing, missingOwner) && home != null && binding != null) {
@@ -671,7 +671,7 @@ object CarUiCaster {
                     val target = LockedProjectionProbe.Target(sourcePage, pageRequest, lockedEncoder, mounted, output, privateHome, stream)
                     fun lockedOutputCurrent(): Boolean {
                         if (!samePage() || power?.isInteractive != false || !lockedEncoder.isRunning) return false
-                        val latest = HyperCarRepo.snapshots.value.pipeline
+                        val latest = HelloCarRepo.snapshots.value.pipeline
                         return stream.matches(latest.generation, latest.rebuilds, lockedEncoder.encoderSurface) &&
                             lockedInput.isValid && videoOnline(latest, SystemClock.elapsedRealtime()) &&
                             (!sourcePage.map || MapController.fullscreenEncoder === lockedEncoder) &&
@@ -696,7 +696,7 @@ object CarUiCaster {
                 // Observe only the active encoder input. Never block the watchdog, request
                 // a redraw or sample the phone display when there is no projection surface.
                 val edgeEncoder = when {
-                    !HyperCarRepo.logRecording || !canRepair || MapController.mapPausedForLock -> null
+                    !HelloCarRepo.logRecording || !canRepair || MapController.mapPausedForLock -> null
                     sourcePage.map -> MapController.fullscreenEncoder?.takeIf {
                         output?.mode == MapPresentation.FULLSCREEN && output.display.id > 0
                     }
@@ -718,10 +718,10 @@ object CarUiCaster {
                         val sampledDisplay = if (sourcePage.map) output?.display?.id else id
                         edgeSample = scope.launch {
                             fun valid(): Boolean {
-                                if (!isActive || !HyperCarRepo.logRecording || !samePage() ||
+                                if (!isActive || !HelloCarRepo.logRecording || !samePage() ||
                                     edgeEncoder.videoBinding !== owner || input !== edgeEncoder.encoderSurface ||
                                     MapController.mapPausedForLock) return false
-                                val latest = HyperCarRepo.snapshots.value.pipeline
+                                val latest = HelloCarRepo.snapshots.value.pipeline
                                 if (latest.generation != pipeline.generation || latest.rebuilds != pipeline.rebuilds ||
                                     !videoOnline(latest, SystemClock.elapsedRealtime())) return false
                                 return if (sourcePage.map) MapController.fullscreenEncoder === edgeEncoder &&
@@ -767,7 +767,7 @@ object CarUiCaster {
                     FirstOutput(pipeline.generation, pipeline.rebuilds, sourcePage, pageRequest, videoBinding,
                         observed, if (sourcePage.map) output else mounted, sourcePower) else null
                 fun stillEmpty(): Boolean {
-                    val latest = HyperCarRepo.snapshots.value.pipeline
+                    val latest = HelloCarRepo.snapshots.value.pipeline
                     return firstOutput != null && samePage() && encoder != null && currentPower() == firstOutput.displayState &&
                         (if (sourcePage.map) MapController.fullscreenEncoder === encoder &&
                             output === MapPreview.currentProjectionOutput() else mounted === CarHomeWindow.current) &&
@@ -817,7 +817,7 @@ object CarUiCaster {
                             }
                             val result = if (stalledSource) {
                                 lifecycle.start(ticket, ::active, { stopForRecovery(keepAudio = true) }) {
-                                    val latest = HyperCarRepo.snapshots.value.pipeline
+                                    val latest = HelloCarRepo.snapshots.value.pipeline
                                     val checkedAt = SystemClock.elapsedRealtime()
                                     if (running == retryFrame || displayId != id || !videoOnline(latest, checkedAt) ||
                                         MapController.switchingVideoSource || MapController.touchPageStamp() != sourcePage ||
@@ -833,7 +833,7 @@ object CarUiCaster {
                                                 (noFirstFrame && !stillEmpty())) return@stop false
                                             encoder.pauseIfSilent(videoBinding, observed) {
                                                 if (currentPower() != sourcePower || !samePage()) return@pauseIfSilent false
-                                                val live = HyperCarRepo.snapshots.value.pipeline
+                                                val live = HelloCarRepo.snapshots.value.pipeline
                                                 val at = SystemClock.elapsedRealtime()
                                                 active() && videoOnline(live, at) && live.generation == pipeline.generation &&
                                                     live.rebuilds == pipeline.rebuilds && live.sourceUnits == pipeline.sourceUnits &&
@@ -917,7 +917,7 @@ object CarUiCaster {
         val limited = browser || SettingsStore.receiverMaxFps != null
         if (running && (caster?.preferredCodec != desiredCodec || videoEncoding?.requested != requested ||
                 caster?.bitrate != requested.bitrate || caster?.receiverRateLimited != limited)) {
-            HyperCarRepo.log("CARUI: rebuilding home/map encoders codec=$desiredCodec target=${requested.width}x${requested.height}@${requested.fps} bitrate=${requested.bitrate / 1000}kbps")
+            HelloCarRepo.log("CARUI: rebuilding home/map encoders codec=$desiredCodec target=${requested.width}x${requested.height}@${requested.fps} bitrate=${requested.bitrate / 1000}kbps")
             // The encoder changes, but playback capture and its mix fallback still belong to this session.
             stopLocked(keepAudio = true)
         }
@@ -974,7 +974,7 @@ object CarUiCaster {
             } catch (e: Exception) {
                 next.stop()
                 lastError = e
-                HyperCarRepo.log("CARUI: encoder rejected ${candidate.width}x${candidate.height}@${candidate.fps} mode=$mode codec=$codec support=$support error=${e.message}")
+                HelloCarRepo.log("CARUI: encoder rejected ${candidate.width}x${candidate.height}@${candidate.fps} mode=$mode codec=$codec support=$support error=${e.message}")
                 continue
             }
             caster = next
@@ -986,8 +986,8 @@ object CarUiCaster {
         }
         val c = caster ?: throw EncoderFallbackExhausted(lastError)
         c.traceFirstFrame(trace)
-        HyperCarRepo.log("CARUI: requested=${requested.width}x${requested.height}@${requested.fps} stream=${width}x${height}@${plan.fps} requested_fps=${SettingsStore.videoFps} declared_max_fps=${SettingsStore.receiverMaxFps} effective_fps=${requested.fps} encoder_fps=${plan.fps} dpi=$DPI $encoder")
-        HyperCarRepo.log("CARUI: theme=${activeDesktop.pack?.id ?: activeDesktop.style.id} version=${activeDesktop.pack?.version ?: 1} widgets=${activeDesktop.pack?.widgets?.size ?: 0}")
+        HelloCarRepo.log("CARUI: requested=${requested.width}x${requested.height}@${requested.fps} stream=${width}x${height}@${plan.fps} requested_fps=${SettingsStore.videoFps} declared_max_fps=${SettingsStore.receiverMaxFps} effective_fps=${requested.fps} encoder_fps=${plan.fps} dpi=$DPI $encoder")
+        HelloCarRepo.log("CARUI: theme=${activeDesktop.pack?.id ?: activeDesktop.style.id} version=${activeDesktop.pack?.version ?: 1} widgets=${activeDesktop.pack?.widgets?.size ?: 0}")
         val surface = c.encoderSurface ?: run {
             c.stop()
             caster = null
@@ -1052,7 +1052,7 @@ object CarUiCaster {
             MapController.refreshVideoSize(c, engineToken, current)
         }
         val msg = "启动 ok display=$displayId | ${width}x${height} | $encoder | bind=$bind | create=$created | launch=$launch"
-        HyperCarRepo.log("CARUI: $msg")
+        HelloCarRepo.log("CARUI: $msg")
         return msg
     }
 
@@ -1086,7 +1086,7 @@ object CarUiCaster {
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
-            HyperCarRepo.log("CARUI: direct home unavailable $e")
+            HelloCarRepo.log("CARUI: direct home unavailable $e")
             return false
         } finally {
             if (!accepted) {
@@ -1095,7 +1095,7 @@ object CarUiCaster {
                     privateHome = null
                     displayId = -1
                 }
-                if (current()) HyperCarRepo.log("CARUI: direct home not ready, using display-backed desktop")
+                if (current()) HelloCarRepo.log("CARUI: direct home not ready, using display-backed desktop")
             }
         }
     }
@@ -1115,7 +1115,7 @@ object CarUiCaster {
                         displayId = it.displayId
                     }
                 } catch (error: Exception) {
-                    HyperCarRepo.log("CARUI: 私有首页启动失败 ${error.message}")
+                    HelloCarRepo.log("CARUI: 私有首页启动失败 ${error.message}")
                     null
                 }
             }
@@ -1136,7 +1136,7 @@ object CarUiCaster {
                 }
                 privateHome = null
                 displayId = -1
-                HyperCarRepo.log("CARUI: 私有首页未取得首帧，尝试原首页输出")
+                HelloCarRepo.log("CARUI: 私有首页未取得首帧，尝试原首页输出")
             }
             privateFallbackTicket = ticket
         }
@@ -1147,7 +1147,7 @@ object CarUiCaster {
             val replacement = SpikeShell.createDisplay(surface, width, height, DPI, 0, "hypercar-d1", owner)
             shellId = homeId(replacement)
             shellHomeDisplayId = shellId
-            if (shellId <= 0) HyperCarRepo.log("CARUI: shell 首页副屏恢复失败 $replacement")
+            if (shellId <= 0) HelloCarRepo.log("CARUI: shell 首页副屏恢复失败 $replacement")
         }
         if (shellId <= 0 || !current()) return null
         displayId = shellId
@@ -1158,7 +1158,7 @@ object CarUiCaster {
         }
         if (launch.ok) return launch.detail
         if (initial && launch.unconfirmed) throw HomeStartFailure(HomeStartFailure.Stage.UNCONFIRMED, launch.detail)
-        HyperCarRepo.log("CARUI: 首页启动失败 ${launch.detail}")
+        HelloCarRepo.log("CARUI: 首页启动失败 ${launch.detail}")
         return null
     }
 
@@ -1210,7 +1210,7 @@ object CarUiCaster {
         }
         if (target <= 0) return
         val result = SpikeShell.consoleKey(target, key.keyCode, key.metaState)
-        if (result != "OK") HyperCarRepo.log("CARUI: console input $key display=$target $result")
+        if (result != "OK") HelloCarRepo.log("CARUI: console input $key display=$target $result")
     }
 
     /**
@@ -1334,7 +1334,7 @@ object CarUiCaster {
     }
 
     private inline fun release(resource: String, block: () -> Unit) {
-        runCatching(block).onFailure { HyperCarRepo.log("CARUI: 释放 $resource 失败 ${it.message}") }
+        runCatching(block).onFailure { HelloCarRepo.log("CARUI: 释放 $resource 失败 ${it.message}") }
     }
 
     private suspend fun stopLocked(
@@ -1372,7 +1372,7 @@ object CarUiCaster {
 
         release("wake lock") { cpuLock?.takeIf { it.isHeld }?.release() }
         cpuLock = null
-        HyperCarRepo.log("CARUI: 投屏已停止（地图任务与导航保留，首页显示/编码器已释放）")
+        HelloCarRepo.log("CARUI: 投屏已停止（地图任务与导航保留，首页显示/编码器已释放）")
     }
 
     /** Source changes explicitly relinquish the self-drawn map instead of retaining two navigators. */

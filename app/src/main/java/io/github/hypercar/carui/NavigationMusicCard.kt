@@ -33,7 +33,7 @@ import io.github.hypercar.navigation.AmapLinkNavigation
 import io.github.hypercar.navigation.isGuiding
 import io.github.hypercar.navigation.BaiduNavigation
 import io.github.hypercar.navigation.GoogleNavigation
-import io.github.hypercar.session.HyperCarRepo
+import io.github.hypercar.session.HelloCarRepo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -52,10 +52,10 @@ internal fun activeDesktopGuidance(): MapLaunchSession? {
                 value = withContext(Dispatchers.Default) {
                     when (source) {
                         MapProvider.AMAP_AUTO -> AmapAutoNavigation.snapshot().isGuiding()
-                        MapProvider.AMAP -> HyperCarRepo.mapNavigationAllowed &&
+                        MapProvider.AMAP -> HelloCarRepo.mapNavigationAllowed &&
                             AmapLinkNavigation.desktopGuidanceActive(android.os.SystemClock.elapsedRealtime())
                         MapProvider.BAIDU -> BaiduNavigation.snapshot().isGuiding()
-                        MapProvider.GOOGLE -> HyperCarRepo.googleHudNavigationAllowed && GoogleNavigation.snapshot().isGuiding()
+                        MapProvider.GOOGLE -> HelloCarRepo.googleHudNavigationAllowed && GoogleNavigation.snapshot().isGuiding()
                         MapProvider.YANDEX -> false
                     }
                 }

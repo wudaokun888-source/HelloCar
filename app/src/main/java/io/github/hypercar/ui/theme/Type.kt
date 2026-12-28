@@ -12,7 +12,7 @@ import androidx.compose.ui.unit.sp
  * - 中文不加字距，只有等宽数字保留固定宽度。
  * - 数字 / 日志仍用等宽，避免 fps、码率、时长跳动。
  */
-val HyperCarTypography = Typography(
+val HelloCarTypography = Typography(
     displayLarge = TextStyle(
         fontSize = 34.sp,
         fontWeight = FontWeight.Bold,

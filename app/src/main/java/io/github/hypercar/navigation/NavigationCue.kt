@@ -24,7 +24,7 @@ data class NavigationCue(
     val routeGeneration: Long? = null,
     /** CarLife turn data whose trip totals can be filled from a matching Link route. */
     val usesMatchedTrip: Boolean = false,
-    /** Set only when HyperCar composed the instruction from a structured map maneuver. */
+    /** Set only when HelloCar composed the instruction from a structured map maneuver. */
     @androidx.annotation.StringRes val generatedTurnLabel: Int? = null,
     val upcomingManeuver: UpcomingNavigationManeuver? = null,
     val hudSignal: HudSignal? = null,

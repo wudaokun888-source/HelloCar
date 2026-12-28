@@ -1464,7 +1464,7 @@ internal class ShellCallAudio(
                 finally { close(active, reason) }
             }, "hypercar-call-uplink")
             listOf(watchdog, transport).forEach { it.isDaemon = true; it.start() }
-            Log.i("HyperCar", "CALL-AUDIO: shell endpoints ready rate=$rate")
+            Log.i("HelloCar", "CALL-AUDIO: shell endpoints ready rate=$rate")
             pair[1]
         } catch (error: Exception) {
             close(token, offer)
@@ -1485,7 +1485,7 @@ internal class ShellCallAudio(
                     routeManager?.let { traceInputRoutes(it, token, offer) }
                 }
             }
-            Log.i("HyperCar", "CALL-AUDIO: $status")
+            Log.i("HelloCar", "CALL-AUDIO: $status")
             null
         }
     }
@@ -1570,10 +1570,10 @@ internal class ShellCallAudio(
             "prefill_bytes=$primedBeforePlay after_play_result=$afterPlay primed_frames=${primed / 2}$prefillTrace$routeDetails")
         if (!confirmed) {
             traceInputRoutes(manager, active.token, active.offer)
-            Log.w("HyperCar", "CALL-AUDIO: shell uplink route rejected actualType=$routedType rate=$rate")
+            Log.w("HelloCar", "CALL-AUDIO: shell uplink route rejected actualType=$routedType rate=$rate")
             error("telephony uplink route unavailable")
         }
-        Log.i("HyperCar", "CALL-AUDIO: shell uplink routed to telephony rate=$rate")
+        Log.i("HelloCar", "CALL-AUDIO: shell uplink routed to telephony rate=$rate")
         Thread({
             runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_URGENT_AUDIO) }
             var reason = "downlink_call_no_longer_eligible"
@@ -1724,7 +1724,7 @@ internal class ShellCallAudio(
             if (closedOffers.size == 8) closedOffers.removeFirst()
             closedOffers.addLast(ClosedOffer(active.token, active.offer, outcome))
         }
-        Log.i("HyperCar", "CALL-AUDIO: shell endpoints stopping token=${active.token} offer=${active.offer} $outcome")
+        Log.i("HelloCar", "CALL-AUDIO: shell endpoints stopping token=${active.token} offer=${active.offer} $outcome")
         session = null
         runCatching { active.socket.close() }
         runCatching { active.record.stop() }

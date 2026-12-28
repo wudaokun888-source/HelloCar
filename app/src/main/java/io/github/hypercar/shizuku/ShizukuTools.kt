@@ -306,7 +306,7 @@ internal sealed interface ShellMutation {
 // its cleanup in the caller's coroutine, nor allow a backlog to create unbounded workers.
 internal object ShellDeadline {
     private val workers = ThreadPoolExecutor(8, 8, 30, TimeUnit.SECONDS, ArrayBlockingQueue(32),
-        java.util.concurrent.ThreadFactory { task -> Thread(task, "HyperCar-shell").apply { isDaemon = true } }
+        java.util.concurrent.ThreadFactory { task -> Thread(task, "HelloCar-shell").apply { isDaemon = true } }
     ).apply { allowCoreThreadTimeOut(true) }
 
     // Keep read-only stack queries, diagnostics and audio polling on the original path.
@@ -423,7 +423,7 @@ internal fun collectShellOutput(
         val bytes = ByteArrayOutputStream()
         val stream = AtomicReference<InputStream?>()
         val failure = AtomicReference<Exception?>()
-        val thread = kotlin.concurrent.thread(isDaemon = true, name = "HyperCar-shell-pipe") {
+        val thread = kotlin.concurrent.thread(isDaemon = true, name = "HelloCar-shell-pipe") {
             try {
                 open().use {
                     stream.set(it)

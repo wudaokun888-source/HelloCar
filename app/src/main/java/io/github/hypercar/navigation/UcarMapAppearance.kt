@@ -10,7 +10,7 @@ import io.github.hypercar.carui.MapApps
 import io.github.hypercar.carui.MapLaunchSession
 import io.github.hypercar.carui.MapPreview
 import io.github.hypercar.carui.ReceiverUiState
-import io.github.hypercar.session.HyperCarRepo
+import io.github.hypercar.session.HelloCarRepo
 import io.github.hypercar.shizuku.ShellMutation
 import io.github.hypercar.shizuku.ShizukuTools
 import kotlinx.coroutines.CancellationException
@@ -182,7 +182,7 @@ internal object UcarMapAppearance {
     private val state = UcarMapAppearanceState()
     private val restore = UcarMapRestore(scope, mutex, state, ShizukuTools.grantFlow, { ShizukuTools.currentGrant }, ::execSetting,
         readLive = ::readSetting) {
-        HyperCarRepo.log("MAP-UCAR: 已恢复原 ucar_night_mode display=$it")
+        HelloCarRepo.log("MAP-UCAR: 已恢复原 ucar_night_mode display=$it")
     }
     @Volatile private var active: Binding? = null
 
@@ -243,7 +243,7 @@ internal object UcarMapAppearance {
                             readCurrent = {
                                 readSetting(::current).also { result ->
                                     if (baidu != null && current()) {
-                                        HyperCarRepo.log("$tag: display=${display.id} night=$targetNight theme=$theme " +
+                                        HelloCarRepo.log("$tag: display=${display.id} night=$targetNight theme=$theme " +
                                             "ucar_night_mode=${result.fold({ it ?: "unset" }, { "unavailable" })}")
                                     }
                                 }
@@ -251,7 +251,7 @@ internal object UcarMapAppearance {
                             writeValue = { value -> execSetting(value, ::current) },
                         )
                         if (wrote) {
-                            HyperCarRepo.log("$tag: ucar_night_mode=${if (targetNight == true) 1 else 0} night=$targetNight display=${binding.display.id}")
+                            HelloCarRepo.log("$tag: ucar_night_mode=${if (targetNight == true) 1 else 0} night=$targetNight display=${binding.display.id}")
                         }
                     }
                 }
@@ -284,7 +284,7 @@ internal object UcarMapAppearance {
         val result = ShizukuTools.mutateSetting(command, current)
         if (result != ShellMutation.Succeeded) {
             val reason = if (result is ShellMutation.Uncertain) "结果待核对" else "未派发"
-            HyperCarRepo.log("MAP-UCAR: 写入 $key=$value $reason")
+            HelloCarRepo.log("MAP-UCAR: 写入 $key=$value $reason")
         }
         return result
     }

@@ -115,7 +115,7 @@ class ThemeSourceTest {
             val shelf = ThemeShelf().withLocal(theme)
             assertSame(shelf, shelf.acceptImport(preview))
         }
-        val claiming = JSONObject(imported.json).put("author", "HyperCar").put("name", "Built-in")
+        val claiming = JSONObject(imported.json).put("author", "HelloCar").put("name", "Built-in")
         assertEquals(ThemeSource.IMPORTED, ThemeTransfer.fromFile(claiming.toString().toByteArray()).source)
         for (key in listOf("source", "origin")) {
             val forged = JSONObject(imported.json).put(key, "store")

@@ -25,7 +25,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.hypercar.iap2.Iap2VehicleLocation
 import io.github.hypercar.iap2.WifiIap2Bridge
-import io.github.hypercar.session.HyperCarRepo
+import io.github.hypercar.session.HelloCarRepo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.awaitClose
@@ -71,7 +71,7 @@ private fun passiveGps(context: Context, owner: Long) = callbackFlow<PhoneMotion
         return@callbackFlow
     }
     val listener = LocationListener { fix ->
-        if (fix.provider == LocationManager.GPS_PROVIDER && !fix.isMock && HyperCarRepo.projectionOwner.value == owner) {
+        if (fix.provider == LocationManager.GPS_PROVIDER && !fix.isMock && HelloCarRepo.projectionOwner.value == owner) {
             trySend(PhoneMotion(fix.elapsedRealtimeNanos,
                 if (fix.hasSpeed()) fix.speed.toDouble() else null,
                 if (fix.hasBearing()) fix.bearing.toDouble() else null))
@@ -126,7 +126,7 @@ internal fun desktopMotion(
 
 @Composable
 internal fun MotionWidgets(host: DesktopHost) {
-    val owner by HyperCarRepo.projectionOwner.collectAsStateWithLifecycle()
+    val owner by HelloCarRepo.projectionOwner.collectAsStateWithLifecycle()
     val context = LocalContext.current.applicationContext
     key(owner) {
         val current = owner

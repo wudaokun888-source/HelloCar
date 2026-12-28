@@ -156,7 +156,7 @@ object CarUiSettings {
                 context.assets.open("desktops/classic_split.json").use { it.readThemeBytes(ThemeFormat.MAX_PACK) }
             }
         }.getOrElse {
-            android.util.Log.w("HyperCar", "Classic desktop migration deferred", it)
+            android.util.Log.w("HelloCar", "Classic desktop migration deferred", it)
             DesktopSelection(photo = p.getString("desktop_photo", null))
         }
         ThemeLibrary.load(context.applicationContext)

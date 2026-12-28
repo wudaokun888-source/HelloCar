@@ -89,7 +89,7 @@ import io.github.hypercar.headunit.displayText
 import io.github.hypercar.core.SessionSnapshot
 import io.github.hypercar.perm.AppPermissions
 import io.github.hypercar.perm.PermGroup
-import io.github.hypercar.session.HyperCarRepo
+import io.github.hypercar.session.HelloCarRepo
 import io.github.hypercar.session.StartupRequirements
 import io.github.hypercar.settings.SettingsRevision
 import io.github.hypercar.settings.SettingsStore
@@ -109,8 +109,8 @@ import io.github.hypercar.ui.theme.AmberWarning
 import io.github.hypercar.ui.theme.CoralError
 import io.github.hypercar.ui.theme.DeepSpace
 import io.github.hypercar.ui.theme.ElectricCyan
-import io.github.hypercar.ui.theme.HyperCarBackground
-import io.github.hypercar.ui.theme.HyperCarTheme
+import io.github.hypercar.ui.theme.HelloCarBackground
+import io.github.hypercar.ui.theme.HelloCarTheme
 import io.github.hypercar.ui.theme.MintGreen
 import io.github.hypercar.ui.components.GlassLighting
 import io.github.hypercar.ui.components.LiquidGlassNavBar
@@ -136,11 +136,11 @@ class MainActivity : ComponentActivity() {
     // dialog or a multi-window focus change can pause an activity that is still visible.
     override fun onStart() {
         super.onStart()
-        if (++startedCount == 1) HyperCarRepo.onPhoneUiVisibility(true)
+        if (++startedCount == 1) HelloCarRepo.onPhoneUiVisibility(true)
     }
 
     override fun onStop() {
-        if (--startedCount == 0 && !isChangingConfigurations) HyperCarRepo.onPhoneUiVisibility(false)
+        if (--startedCount == 0 && !isChangingConfigurations) HelloCarRepo.onPhoneUiVisibility(false)
         super.onStop()
     }
 
@@ -208,7 +208,7 @@ class MainActivity : ComponentActivity() {
                 .putExtra(BluetoothAdapter.EXTRA_DISCOVERABLE_DURATION, request.state.durationSeconds))
             request.state.notePromptLaunched()
         }.onFailure {
-            HyperCarRepo.log("BT-DISCOVERY: 系统可发现确认无法启动：${it.javaClass.simpleName}")
+            HelloCarRepo.log("BT-DISCOVERY: 系统可发现确认无法启动：${it.javaClass.simpleName}")
             finishDiscoverability(request, null)
         }
     }
@@ -261,7 +261,7 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             val themeMode = remember(SettingsRevision.value) { SettingsStore.appThemeMode }
-            HyperCarTheme(mode = themeMode) {
+            HelloCarTheme(mode = themeMode) {
                 val dark = io.github.hypercar.ui.theme.LocalAppPalette.current.dark
                 SideEffect {
                     window.statusBarColor = android.graphics.Color.TRANSPARENT
@@ -273,7 +273,7 @@ class MainActivity : ComponentActivity() {
                 }
                 MainContent(
                     projectionHomeRequest = projectionHomeRequest.intValue,
-                    onStart = { HyperCarRepo.connect(applicationContext, systemPrompt) },
+                    onStart = { HelloCarRepo.connect(applicationContext, systemPrompt) },
                     systemPrompt = systemPrompt,
                 )
             }
@@ -292,7 +292,7 @@ private enum class AppTab(@androidx.annotation.StringRes val title: Int, val ico
 private fun <T> collectSessionSlice(select: (SessionSnapshot) -> T): androidx.compose.runtime.State<T> {
     // Seed once on entry. Filter frequent pipeline and log updates before they
     // reach Compose, and resume from the current snapshot with the lifecycle.
-    val snapshots = HyperCarRepo.snapshots
+    val snapshots = HelloCarRepo.snapshots
     val initial = remember(select) { select(snapshots.value) }
     val changes = remember(select) { snapshots.map { select(it) }.distinctUntilChanged() }
     return changes.collectAsStateWithLifecycle(initialValue = initial)
@@ -357,11 +357,11 @@ private fun MainContent(projectionHomeRequest: Int, onStart: () -> Unit, systemP
         }
     }
     LaunchedEffect(startup) {
-        HyperCarRepo.refreshSystemState()
+        HelloCarRepo.refreshSystemState()
     }
     LaunchedEffect(startup.automaticReady) {
         if (SettingsStore.autoConnect) {
-            HyperCarRepo.startAutomaticListening(context)
+            HelloCarRepo.startAutomaticListening(context)
         }
     }
     DisposableEffect(lifecycleOwner) {
@@ -381,7 +381,7 @@ private fun MainContent(projectionHomeRequest: Int, onStart: () -> Unit, systemP
     ) {
         permVersion++
         // 降级模式的连接预检也依赖这些权限，结果回来后刷新 Repo 快照
-        HyperCarRepo.onDegradedPermissionResult()
+        HelloCarRepo.onDegradedPermissionResult()
     }
 
     // 首启自动申请一次权限：HyperOS 对侧载应用默认拒绝通知等，
@@ -430,7 +430,7 @@ private fun MainContent(projectionHomeRequest: Int, onStart: () -> Unit, systemP
                     drawLayer(backdropLayer)
                 },
         ) {
-            HyperCarBackground()
+            HelloCarBackground()
             GlassLighting {
                 CompositionLocalProvider(LocalFloatingNavBarClearance provides navBarClearance) {
                     Scaffold(
@@ -460,7 +460,7 @@ private fun MainContent(projectionHomeRequest: Int, onStart: () -> Unit, systemP
                                             onStart = onStart,
                                             systemPrompt = systemPrompt,
                                             onRequestDegradedPermission = {
-                                                permissionLauncher.launch(HyperCarRepo.degradedPermissionsToRequest())
+                                                permissionLauncher.launch(HelloCarRepo.degradedPermissionsToRequest())
                                             },
                                             permissions = permissions,
                                             locationServiceOn = locationServiceOn,
@@ -527,7 +527,7 @@ private fun CarHomeTab(
     onOpenShizukuSettings: () -> Unit,
 ) {
     val context = LocalContext.current
-    val session by HyperCarRepo.snapshots.collectAsStateWithLifecycle()
+    val session by HelloCarRepo.snapshots.collectAsStateWithLifecycle()
     val connected = session.link as? LinkState.Connected
     val profileId = connected?.fallbackProfileId
     val nameProfile = remember(profileId, SettingsRevision.value) {
@@ -547,8 +547,8 @@ private fun CarHomeTab(
         onStart = onStart,
         onMakeDiscoverable = discoveryOffer?.takeIf { it.attempt == visibleConnectionAttempt }
             ?.let { offer -> { offer.choose(systemPrompt) } },
-        onStop = { HyperCarRepo.disconnect(visibleConnectionAttempt) },
-        onToggleAutoConnect = { HyperCarRepo.setAutoConnect(context, it) },
+        onStop = { HelloCarRepo.disconnect(visibleConnectionAttempt) },
+        onToggleAutoConnect = { HelloCarRepo.setAutoConnect(context, it) },
         onRequestDegradedPermission = onRequestDegradedPermission,
         permissions = permissions,
         locationServiceOn = locationServiceOn,
@@ -578,14 +578,14 @@ private fun DiagnosticsTab() {
         lastLogId = slice.lastLogId,
         recording = slice.logRecording,
         lastExportPath = slice.lastExportPath,
-        onToggleRecording = { HyperCarRepo.setLogRecording(it) },
-        onClearLogs = { HyperCarRepo.clearLogs() },
-        onExport = { HyperCarRepo.exportLogs() },
+        onToggleRecording = { HelloCarRepo.setLogRecording(it) },
+        onClearLogs = { HelloCarRepo.clearLogs() },
+        onExport = { HelloCarRepo.exportLogs() },
     )
 }
 
 /**
- * 顶部窄条：连接态色点 + HyperCar 字标 + 车名缩写。
+ * 顶部窄条：连接态色点 + HelloCar 字标 + 车名缩写。
  */
 @Composable
 private fun StatusStrip(link: LinkState, modifier: Modifier = Modifier) {
@@ -641,11 +641,8 @@ private fun StatusStrip(link: LinkState, modifier: Modifier = Modifier) {
         )
         Spacer(modifier = Modifier.width(10.dp))
         Text(
-            text = "HyperCar",
-            style = MaterialTheme.typography.titleSmall.copy(
-                letterSpacing = 2.sp,
-                fontFamily = FontFamily.Monospace,
-            ),
+            text = stringResource(R.string.app_name),
+            style = io.github.hypercar.ui.theme.HigType.headline,
             color = TextPrimary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

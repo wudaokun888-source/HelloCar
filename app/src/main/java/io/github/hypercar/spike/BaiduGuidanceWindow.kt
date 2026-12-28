@@ -99,7 +99,7 @@ internal class BaiduGuidanceFields(private val window: Int) {
     fun json(): String? = if (values.isEmpty()) null else JSONObject(values).toString()
 }
 
-/** A single read on HyperCar's Baidu display. Never query the handset or a fallback window. */
+/** A single read on HelloCar's Baidu display. Never query the handset or a fallback window. */
 internal object BaiduGuidanceWindow {
     fun target(id: Int, name: String) = id > 0 && name == "hypercar-map-baidu"
 

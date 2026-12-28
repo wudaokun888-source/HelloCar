@@ -24,7 +24,7 @@ import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.lifecycle.setViewTreeViewModelStoreOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import io.github.hypercar.R
-import io.github.hypercar.session.HyperCarRepo
+import io.github.hypercar.session.HelloCarRepo
 import kotlinx.coroutines.launch
 
 internal interface LocalHomeOutput {
@@ -60,7 +60,7 @@ internal class DirectCarHome(private val surface: Surface, @Volatile private var
     private val owners = CarHomePresentation.Owners()
     private var host: SurfaceControlViewHost? = null
     private var home: CarHomeWindow? = null
-    private val scene = RenderNode("HyperCar desktop")
+    private val scene = RenderNode("HelloCar desktop")
     private val renderer = HardwareRenderer()
 
     private fun hostContext(app: Context, clock: Display, width: Int, height: Int, dpi: Int): Context {
@@ -71,7 +71,7 @@ internal class DirectCarHome(private val surface: Surface, @Volatile private var
             screenHeightDp = height * 160 / dpi
             orientation = if (width >= height) Configuration.ORIENTATION_LANDSCAPE else Configuration.ORIENTATION_PORTRAIT
         }
-        return ContextThemeWrapper(app.createDisplayContext(clock).createConfigurationContext(config), R.style.Theme_HyperCar)
+        return ContextThemeWrapper(app.createDisplayContext(clock).createConfigurationContext(config), R.style.Theme_HelloCar)
     }
 
     fun mount(app: Context, width: Int, height: Int, dpi: Int) {
@@ -135,10 +135,10 @@ internal class DirectCarHome(private val surface: Surface, @Volatile private var
             display = clock
             attachHost(context, window, width, height)
             window.updateHeartbeat()
-            HyperCarRepo.log("CARUI: immersive desktop follows map display=$id")
+            HelloCarRepo.log("CARUI: immersive desktop follows map display=$id")
         } catch (error: RuntimeException) {
             active = false // allow the existing home recovery to use a display-backed desktop
-            HyperCarRepo.log("CARUI: cannot follow map display=$id $error")
+            HelloCarRepo.log("CARUI: cannot follow map display=$id $error")
         }
     }
 
@@ -163,14 +163,14 @@ internal class DirectCarHome(private val surface: Surface, @Volatile private var
             when (homeDrawResult(result)) {
                 HomeDrawResult.LOST -> {
                     active = false
-                    HyperCarRepo.log("CARUI: direct home output lost result=$result")
+                    HelloCarRepo.log("CARUI: direct home output lost result=$result")
                 }
                 HomeDrawResult.DROPPED -> Unit
                 HomeDrawResult.SUBMITTED -> if (!hasDrawn) hasDrawn = true
             }
         } catch (e: RuntimeException) {
             active = false
-            HyperCarRepo.log("CARUI: direct home drawing failed $e")
+            HelloCarRepo.log("CARUI: direct home drawing failed $e")
         }
     }
 

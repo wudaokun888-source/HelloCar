@@ -2,7 +2,7 @@ package io.github.hypercar.navigation
 
 import io.github.hypercar.core.RustCoreBridge
 import io.github.hypercar.core.StatusStrings
-import io.github.hypercar.session.HyperCarRepo
+import io.github.hypercar.session.HelloCarRepo
 
 /** Actual Link type 4 fields, verified against the installed app and a real navigation callback.
  * Maneuver IDs follow AMap's ManeuverIconID, not CarLife TurnKind or CarPlay maneuver enums. */
@@ -677,7 +677,7 @@ internal val amapManeuvers = mapOf(
 
 internal object AmapLinkNavigation {
     private val state = AmapLinkNavigationState(signalStrings = StatusStrings { id, args ->
-        HyperCarRepo.applicationResources?.getString(id, *args).orEmpty()
+        HelloCarRepo.applicationResources?.getString(id, *args).orEmpty()
     })
     fun begin() = HudSourceWrites.publish { state.begin() }
     fun clear(token: Long) = HudSourceWrites.publish { state.clear(token) }
@@ -685,14 +685,14 @@ internal object AmapLinkNavigation {
     fun accept(token: Long, type: Int, data: org.json.JSONObject?, now: Long, receivedAt: Long = now) =
         HudSourceWrites.publish {
             if (type == 12 || type == 13) return@publish state.accept(token, type, data, now, receivedAt = receivedAt)
-            if ((type == 4 || type == 100 || type == 200) && HyperCarRepo.mapNavigationAllowed && HyperCarRepo.hudNavigationAllowed) {
+            if ((type == 4 || type == 100 || type == 200) && HelloCarRepo.mapNavigationAllowed && HelloCarRepo.hudNavigationAllowed) {
                 state.observeNotification(now, AmapNavigation.clusterRoute(now))
             }
             val previousEnd = state.explicitRouteEnd()
             val previousRoute = state.ownedRouteGeneration(now, AmapNavigation.clusterRoute(now))
-            val accepted = state.accept(token, type, data, now, carPlus = HyperCarRepo.carPlusLinkTripAllowed,
-                receivedAt = receivedAt, systemHud = HyperCarRepo.systemCarLifeBmwHudTripAllowed)
-            if (accepted && HyperCarRepo.mapNavigationAllowed) {
+            val accepted = state.accept(token, type, data, now, carPlus = HelloCarRepo.carPlusLinkTripAllowed,
+                receivedAt = receivedAt, systemHud = HelloCarRepo.systemCarLifeBmwHudTripAllowed)
+            if (accepted && HelloCarRepo.mapNavigationAllowed) {
                 val route = state.ownedRouteGeneration(now, AmapNavigation.clusterRoute(now))
                 if (route != null && route != previousRoute) RustCoreBridge.nativeBeginNavigationRoute()
                 if (route == null && state.explicitRouteEnd() > previousEnd) RustCoreBridge.nativeEndNavigationRoute()

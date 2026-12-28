@@ -1,4 +1,4 @@
-"""Local HyperCar theme editor. Run with Python 3.10+."""
+"""Local HelloCar theme editor. Run with Python 3.10+."""
 import base64
 import hashlib
 import io
@@ -162,7 +162,7 @@ def run_editor():
     webview.settings["ALLOW_DOWNLOADS"] = True
     with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
         url = f"http://127.0.0.1:{server.server_port}/"
-        webview.create_window("HyperCar · 主题工作室", url, width=1360, height=840,
+        webview.create_window("HelloCar · 主题工作室", url, width=1360, height=840,
                               min_size=(900, 580), background_color="#191d24")
         worker = threading.Thread(target=server.serve_forever, args=(0.1,), daemon=True)
         worker.start()

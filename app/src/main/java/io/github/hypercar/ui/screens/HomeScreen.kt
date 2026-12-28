@@ -56,7 +56,7 @@ import io.github.hypercar.settings.VideoCodecPolicy
 import io.github.hypercar.settings.VideoEncodingPlan
 import io.github.hypercar.settings.VideoReceiverTarget
 import io.github.hypercar.session.CarWithSourceProvider
-import io.github.hypercar.session.HyperCarRepo
+import io.github.hypercar.session.HelloCarRepo
 import io.github.hypercar.session.PairingEvidence
 import io.github.hypercar.session.StartupReadiness
 import io.github.hypercar.ui.components.GlassPanel
@@ -447,7 +447,7 @@ private fun ReceiverPairingRecoveryCard(snapshot: SessionSnapshot, onStop: () ->
             resetting = true
             scope.launch {
                 try {
-                    val result = HyperCarRepo.resetPairingFromFailure(recovery)
+                    val result = HelloCarRepo.resetPairingFromFailure(recovery)
                     android.widget.Toast.makeText(context, result.localizedStatus(context), android.widget.Toast.LENGTH_LONG).show()
                 } finally { resetting = false }
             }

@@ -67,7 +67,7 @@ internal fun GlassLightSource(lights: Shader?, frosted: Boolean, content: @Compo
  * the page's content layer here: it already contains the panels and their text. */
 @Composable
 internal fun GlassLighting(content: @Composable () -> Unit) {
-    // 新视觉不用柔光与折射：底色由 HyperCarBackground 铺平，这里只保留原来的组合结构。
+    // 新视觉不用柔光与折射：底色由 HelloCarBackground 铺平，这里只保留原来的组合结构。
     GlassLightSource(null, frosted = false, content)
 }
 

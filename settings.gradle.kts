@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "HyperCar"
+rootProject.name = "HelloCar"
 include(":app")

@@ -346,7 +346,7 @@ private fun DrawScope.previewWidgets(pack: DesktopPack, night: Boolean, instrume
                                 7 -> "23°  25°  26°  22°  21°  25°  24°"
                                 else -> "23°C"
                             }
-                            else -> "♪  HyperCar"
+                            else -> "♪  HelloCar"
                         }
                         val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
                             color = colors.ink.toArgb()

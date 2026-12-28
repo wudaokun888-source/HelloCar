@@ -53,7 +53,7 @@ import androidx.compose.ui.unit.dp
 import io.github.hypercar.headunit.displayText
 import kotlinx.coroutines.launch
 import io.github.hypercar.headunit.ElectricVehicleProfile
-import io.github.hypercar.session.HyperCarRepo
+import io.github.hypercar.session.HelloCarRepo
 import io.github.hypercar.headunit.HeadUnitProfiles
 import io.github.hypercar.headunit.Hcp3Trial
 import io.github.hypercar.headunit.profileLanguage
@@ -253,7 +253,7 @@ internal fun TargetCarSection() {
                 clearing = true
                 scope.launch {
                     try {
-                        val result = HyperCarRepo.resetPairingIdentity(pending.first)
+                        val result = HelloCarRepo.resetPairingIdentity(pending.first)
                         android.widget.Toast.makeText(context, result.localizedStatus(context), android.widget.Toast.LENGTH_LONG).show()
                     } finally { clearing = false }
                 }
@@ -294,7 +294,7 @@ internal fun ResetPairingSection() {
                 resetting = true
                 scope.launch {
                     try {
-                        val result = HyperCarRepo.resetAllPairingIdentities()
+                        val result = HelloCarRepo.resetAllPairingIdentities()
                         android.widget.Toast.makeText(context, result.localizedStatus(context), android.widget.Toast.LENGTH_LONG).show()
                     } finally { resetting = false }
                 }
@@ -409,7 +409,7 @@ internal fun AutoConnectSection(startup: io.github.hypercar.session.StartupReadi
                     scope.launch {
                         if (it && startup.source == "car_ui" && !ShizukuTools.verifyReady()) return@launch
                         if (it && startup.source != SettingsStore.carSource) return@launch
-                        HyperCarRepo.setAutoConnect(context, it)
+                        HelloCarRepo.setAutoConnect(context, it)
                         autoConnect = SettingsStore.autoConnect
                     }
                 },
@@ -424,7 +424,7 @@ internal fun AutoConnectSection(startup: io.github.hypercar.session.StartupReadi
                 onCheckedChange = { enabled ->
                     if (target != null) {
                         SettingsStore.setCompatibilityCaffEnabled(target, enabled)
-                        HyperCarRepo.startAutomaticListening(context)
+                        HelloCarRepo.startAutomaticListening(context)
                     }
                 },
             )
@@ -505,7 +505,7 @@ internal fun HeadUnitSection(target: ProjectionTarget, connected: Boolean, onOpe
                 options = listOf(15 to "15 FPS", 30 to "30 FPS"),
                 selected = fps, enabled = { !connected },
                 onSelect = {
-                    if (it != fps && !HyperCarRepo.hasCurrentSession) {
+                    if (it != fps && !HelloCarRepo.hasCurrentSession) {
                         SettingsStore.mhi2qClusterFps = it
                         SettingsRevision.bump()
                     }
@@ -519,10 +519,10 @@ internal fun HeadUnitSection(target: ProjectionTarget, connected: Boolean, onOpe
                 subtitle = stringResource(R.string.phone_corsair_a2dp_hint),
                 checked = a2dp, enabled = !connected,
                 onCheckedChange = {
-                    if (it != a2dp && !HyperCarRepo.hasCurrentSession) {
+                    if (it != a2dp && !HelloCarRepo.hasCurrentSession) {
                         SettingsStore.corsairA2dp = it
                         SettingsRevision.bump()
-                        HyperCarRepo.startAutomaticListening(context)
+                        HelloCarRepo.startAutomaticListening(context)
                     }
                 },
             )
@@ -538,10 +538,10 @@ internal fun HeadUnitSection(target: ProjectionTarget, connected: Boolean, onOpe
                 ),
                 selected = trial, enabled = { !connected },
                 onSelect = {
-                    if (it != trial && !HyperCarRepo.hasCurrentSession) {
+                    if (it != trial && !HelloCarRepo.hasCurrentSession) {
                         SettingsStore.hcp3Trial = it
                         SettingsRevision.bump()
-                        HyperCarRepo.startAutomaticListening(context)
+                        HelloCarRepo.startAutomaticListening(context)
                     }
                 },
             )

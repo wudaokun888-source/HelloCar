@@ -46,7 +46,7 @@ class OobLogPrivacyTest {
             assertFalse(rows.any { "aabbccdd" in it })
             assertEquals(rows, log.export())
             assertFalse("aabbccdd" in feedbackExcerpt(tails))
-            assertFalse("aabbccdd" in HyperCarRepo.formatExportLogText("test", "test", "test", tails))
+            assertFalse("aabbccdd" in HelloCarRepo.formatExportLogText("test", "test", "test", tails))
         }
     }
 
@@ -89,7 +89,7 @@ class OobLogPrivacyTest {
         val excerpt = feedbackExcerpt(recent)
         assertTrue("ACTIVATION: RECORD 200" in excerpt && "peerResult=0" in excerpt)
         assertFalse(marker in excerpt)
-        val txt = HyperCarRepo.formatExportLogText("test", "test", "test", recent,
+        val txt = HelloCarRepo.formatExportLogText("test", "test", "test", recent,
             report = listOf("BT: $dump"), previousMedia = listOf("previous $dump"))
         assertFalse(marker in txt)
         assertTrue("peerResult=0" in txt)
