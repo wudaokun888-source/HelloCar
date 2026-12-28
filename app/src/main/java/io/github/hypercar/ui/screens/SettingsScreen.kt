@@ -121,8 +121,13 @@ fun SettingsScreen(
                 TextButton(onClick = { open(page.parent) }) { Text(stringResource(R.string.phone_back), color = ElectricCyan) }
                 Spacer(Modifier.width(8.dp))
             }
-            Text(stringResource(page.title), color = TextPrimary, style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.padding(vertical = 12.dp))
+            Text(
+                text = stringResource(page.title),
+                color = TextPrimary,
+                style = if (page == SettingsPage.Main) io.github.hypercar.ui.theme.HigType.largeTitle
+                else io.github.hypercar.ui.theme.HigType.title2,
+                modifier = Modifier.padding(vertical = 12.dp),
+            )
         }
         key(page) {
             Column(

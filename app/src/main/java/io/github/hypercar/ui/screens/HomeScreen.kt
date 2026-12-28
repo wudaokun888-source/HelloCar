@@ -87,6 +87,10 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.sp
+import io.github.hypercar.ui.theme.HigRadius
+import io.github.hypercar.ui.theme.HigRow
+import io.github.hypercar.ui.theme.HigSpacing
+import io.github.hypercar.ui.theme.HigType
 import io.github.hypercar.ui.theme.LocalAppPalette
 import io.github.hypercar.ui.theme.LocalGlass
 
@@ -218,6 +222,7 @@ fun HomeScreen(
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
+                    HomeLargeTitle(profileLabel)
                     SetupEntry()
                     StatusHeroCard(
                         startEnabled = startup.manualReady && selection.profile != null,
@@ -261,9 +266,10 @@ fun HomeScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 16.dp),
+                    .padding(horizontal = 0.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
+                HomeLargeTitle(profileLabel)
                 SetupEntry()
                 // 第一张卡：实时步骤（Negotiating 时显示 link.step）
                 StatusHeroCard(
@@ -318,49 +324,58 @@ fun HomeScreen(
     }
 }
 
+
+/** 首页大标题（HIG Large Title）：应用名 + 当前车机档案，作为整页的唯一标题层级。 */
+@Composable
+private fun HomeLargeTitle(profileLabel: String?) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(start = HigSpacing.pageHorizontal + 4.dp, end = HigSpacing.pageHorizontal, top = HigSpacing.xs, bottom = HigSpacing.xs),
+    ) {
+        Text(
+            text = stringResource(R.string.app_name),
+            style = HigType.largeTitle,
+            color = TextPrimary,
+            maxLines = 1,
+        )
+        if (!profileLabel.isNullOrBlank()) {
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = profileLabel,
+                style = HigType.footnote,
+                color = TextSecondary,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
 /** 首页唯一的设置入口：一行卡片，显示还剩几项待完成，点开抽屉做具体授权。 */
 @Composable
 private fun SetupEntryRow(pending: Int, onClick: () -> Unit) {
     val p = LocalAppPalette.current
-    Row(
-        modifier = Modifier
+    Column(
+        Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(LocalGlass.current.cornerRadius.coerceIn(12.dp, 24.dp)))
-            .background(p.panel)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 13.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .padding(horizontal = HigSpacing.pageHorizontal),
     ) {
-        Icon(
-            imageVector = if (pending > 0) Icons.Rounded.Shield else Icons.Rounded.VerifiedUser,
-            contentDescription = null,
-            tint = if (pending > 0) p.warning else p.success,
-            modifier = Modifier.size(20.dp),
-        )
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                text = stringResource(R.string.phone_home_setup_title),
-                color = TextPrimary,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-            )
-            Spacer(Modifier.height(2.dp))
-            Text(
-                text = if (pending > 0) stringResource(R.string.phone_home_setup_pending, pending)
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(HigRadius.card))
+                .background(p.panel),
+        ) {
+            HigRow(
+                title = stringResource(R.string.phone_home_setup_title),
+                subtitle = if (pending > 0) stringResource(R.string.phone_home_setup_pending, pending)
                 else stringResource(R.string.phone_home_setup_complete),
-                color = if (pending > 0) p.warning else TextSecondary,
-                fontSize = 12.sp,
-                maxLines = 1,
+                leadingIcon = if (pending > 0) Icons.Rounded.Shield else Icons.Rounded.VerifiedUser,
+                leadingTint = if (pending > 0) p.warning else p.success,
+                chevron = true,
+                onClick = onClick,
             )
         }
-        Icon(
-            imageVector = Icons.Rounded.ChevronRight,
-            contentDescription = null,
-            tint = TextSecondary,
-            modifier = Modifier.size(20.dp),
-        )
     }
 }
 
