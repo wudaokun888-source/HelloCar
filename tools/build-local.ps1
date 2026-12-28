@@ -3,7 +3,7 @@
   HelloCar 本地一键出包（Windows + pwsh）。
 
 .DESCRIPTION
-  默认使用 D:\devtools 下的工具链（可用环境变量 HYPERCAR_DEVTOOLS 覆盖）：
+  默认使用 D:\devtools 下的工具链（可用环境变量 HELLOCAR_DEVTOOLS 覆盖）：
     D:\devtools\jdk17             JDK 17（Temurin）
     D:\devtools\android-sdk       Android SDK（platform 35 / build-tools 35.0.0 / NDK r27c）
     D:\devtools\cargo, rustup     Rust（host 工具链 x86_64-pc-windows-gnu）
@@ -54,13 +54,13 @@ function Invoke-Native {
 }
 
 $repo = Split-Path -Parent $PSScriptRoot
-$devtools = if ($env:HYPERCAR_DEVTOOLS) { $env:HYPERCAR_DEVTOOLS } else { 'D:\devtools' }
+$devtools = if ($env:HELLOCAR_DEVTOOLS) { $env:HELLOCAR_DEVTOOLS } else { 'D:\devtools' }
 
 $jdk = if ($env:JAVA_HOME) { $env:JAVA_HOME } else { Join-Path $devtools 'jdk17' }
 $sdk = if ($env:ANDROID_HOME) { $env:ANDROID_HOME } else { Join-Path $devtools 'android-sdk' }
 
 foreach ($p in @($jdk, $sdk)) {
-  if (-not (Test-Path $p)) { throw "missing: $p  (set HYPERCAR_DEVTOOLS or JAVA_HOME/ANDROID_HOME)" }
+  if (-not (Test-Path $p)) { throw "missing: $p  (set HELLOCAR_DEVTOOLS or JAVA_HOME/ANDROID_HOME)" }
 }
 
 $env:JAVA_HOME = $jdk
