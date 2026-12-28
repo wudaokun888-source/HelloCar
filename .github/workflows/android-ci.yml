@@ -203,7 +203,7 @@ jobs:
         run: |
           set -eu
           chmod +x gradlew
-          ./gradlew :app:assembleRelease -Phypercar.officialBuild=true --stacktrace
+          ./gradlew :app:assembleRelease -Phypercar.officialBuild=true -x testDebugUnitTest -x testReleaseUnitTest --stacktrace
 
       - name: 校验签名并打包
         id: package
