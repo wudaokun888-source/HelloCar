@@ -9,6 +9,75 @@ import org.junit.Test
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class SessionResourceLifecycleTest {
+    @Test fun failedReconnectAtExpiryCannotDisarmOrExtendTheOriginalDeadline() = runTest {
+        var confirmed = false
+        val lifecycle = SessionResourceLifecycle { confirmed = true }
+        val ticket = lifecycle.retire()
+        val original = MapPreview.ProjectionDisplay(ticket - 1, 18)
+        val prepared = MapPreview.ProjectionDisplay(ticket, 18)
+        val park = ParkedAmap(original, 0, false)
+        val ready = CompletableDeferred<Unit>()
+        var stopped = true
+        var current = true
+        val start = async {
+            lifecycle.start(ticket, { current }, { stopped = true }) {
+                assertTrue(park.canReclaim(60_000, -1))
+                assertTrue(park.transfer(original, prepared))
+                stopped = false
+                ready.await()
+                current = false // the attempt retired after the home attached
+                "home attached"
+            }
+        }
+        runCurrent()
+        val expired = async { lifecycle.serializeMapExpiry { park.due(60_001, prepared, stopped, true) } }
+        runCurrent()
+        assertFalse(expired.isCompleted)
+        ready.complete(Unit)
+        assertNull(start.await())
+        assertFalse(confirmed)
+        assertTrue(expired.await())
+        assertEquals(60_000L, park.deadline)
+        assertFalse(park.due(60_001, MapPreview.ProjectionDisplay(ticket, 18), true, true))
+    }
+
+    @Test fun finalOwnerCheckCanRetireTheAttemptWithoutConfirmingItsMap() = runTest {
+        val confirmed = mutableListOf<Long>()
+        val lifecycle = SessionResourceLifecycle { confirmed.add(it) }
+        var attached = false
+        val ticket = lifecycle.ticket()
+        assertNull(lifecycle.start(ticket, {
+            if (attached) lifecycle.retire()
+            true
+        }, { attached = false }) { attached = true; "old" })
+        assertFalse(attached)
+        assertTrue(confirmed.isEmpty())
+        assertEquals("new", lifecycle.start(lifecycle.ticket(), { true }, {}) { "new" })
+        assertEquals(listOf(ticket + 1), confirmed)
+    }
+
+    @Test fun expiryCannotPassAReconnectThatAlreadyStartedAtTheDeadline() = runTest {
+        val lifecycle = SessionResourceLifecycle()
+        val ticket = lifecycle.retire()
+        var display = MapPreview.ProjectionDisplay(ticket - 1, 18)
+        val park = ParkedAmap(display, 0, false)
+        val prepared = CompletableDeferred<Unit>()
+        val start = async {
+            lifecycle.start(ticket, { true }, {}) {
+                assertTrue(park.canReclaim(60_000, manualThrough = -1L))
+                prepared.await()
+                display = MapPreview.ProjectionDisplay(ticket, 18)
+            }
+        }
+        runCurrent()
+        val expiry = async { lifecycle.serializeMapExpiry { park.due(60_500, display, true, true) } }
+        runCurrent()
+        assertFalse(expiry.isCompleted)
+        prepared.complete(Unit)
+        start.await()
+        assertFalse(expiry.await())
+    }
+
     @Test fun restartReplacesDisplayUnderTheSameSessionTicket() = runTest {
         val lifecycle = SessionResourceLifecycle()
         val ticket = lifecycle.ticket()
