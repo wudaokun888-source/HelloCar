@@ -1511,7 +1511,7 @@ class Id9BluetoothBootstrapTest {
                 nanoTime = { channel.time }, verifyAccessory = ::fixtureProof).run(10_000)
             val reports = channel.sent.filter { it.messageId == 0x4e0e }
             if (declared) {
-                assertArrayEquals(Iap2Csm.string(0, mac) + Iap2Csm.string(1, "84B958C48A71A5C6DDB03B11"),
+                assertArrayEquals(Iap2Csm.string(0, mac) + Iap2Csm.string(1, "C0035530AC5357C23643253F"),
                     reports.single().body)
                 val ids = channel.sent.map { it.messageId }
                 assertTrue(ids.indexOf(0x4e0e) in (ids.indexOf(0xaa05) + 1) until ids.indexOf(0x4300))
@@ -1521,7 +1521,7 @@ class Id9BluetoothBootstrapTest {
 
     @Test fun lincolnPublishesLegacyWifiThenSendsBothTransportGroupsBeforeReadingTheEndpoint() {
         val mac = "02:13:24:35:46:57"
-        val wired = "84B958C48A71A5C6DDB03B11"
+        val wired = "C0035530AC5357C23643253F"
         val profile = HeadUnitProfiles.builtin.single { it.id == "lincoln_generic" }
         for (declared in listOf(true, false)) {
             val channel = Channel(legacy = true, model = "Lincoln", manufacturer = "Yanfeng Visteon (Chongqing)",

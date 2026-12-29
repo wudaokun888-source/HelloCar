@@ -118,7 +118,7 @@ class DesktopPackTest {
         assertNull(offers.single { !it.pack.supportsPortrait }.installed)
         assertTrue(tall.matches("trAV", "旅程"))
         assertTrue(tall.matches("旅", "旅程"))
-        assertTrue(tall.matches("hypercar", "旅程"))
+        assertTrue(tall.matches("hellocar", "旅程"))
         assertFalse(tall.matches("missing", "旅程"))
     }
 

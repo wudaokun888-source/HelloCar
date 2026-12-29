@@ -4700,7 +4700,7 @@ class WifiIap2ProtocolTest {
                 assertEquals(if (requestedAtStart) 1 else 0, initial.size)
                 val report = if (requestedAtStart) initial.single()
                     else car.message(0x1d01, request).single { it.messageId == 0x4e0e }
-                assertArrayEquals(Iap2Csm.string(0, mac) + Iap2Csm.string(1, "84B958C48A71A5C6DDB03B11"), report.body)
+                assertArrayEquals(Iap2Csm.string(0, mac) + Iap2Csm.string(1, "C0035530AC5357C23643253F"), report.body)
                 assertFalse(car.message(0x1d01, request).any { it.messageId == 0x4e0e })
             } finally {
                 car.protocol.end()
