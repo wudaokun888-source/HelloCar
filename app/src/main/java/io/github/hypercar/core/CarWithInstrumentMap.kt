@@ -3,6 +3,10 @@ package io.github.hypercar.core
 import android.graphics.Bitmap
 import android.os.IBinder
 import android.os.SystemClock
+import io.github.hypercar.carui.CarDisplayLayout
+import io.github.hypercar.navigation.CarWithNavigation
+import io.github.hypercar.navigation.HudSourceWrites
+import io.github.hypercar.settings.InstrumentCrop
 import io.github.hypercar.session.HyperCarRepo
 import io.github.hypercar.session.CarWithSourceProvider
 import io.github.hypercar.spike.InstrumentMapCapture
@@ -13,8 +17,21 @@ import java.util.concurrent.atomic.AtomicLong
 
 /** Samples CarWith, Car+ or system CarLife+ native map displays without launching navigation. */
 internal object CarWithInstrumentMap {
-    class Binding internal constructor(internal val ticket: CarWithMapBindingState.Binding<IBinder>) {
+    class Binding internal constructor(internal val ticket: CarWithMapBindingState.Binding<IBinder>,
+                                       internal val hudProof: CarWithHudMapDemand.Proof?) {
         val generation get() = ticket.generation
+        val hudGeneration get() = hudProof?.takeIf {
+            hudDemand.verified(it.sampledAt, SystemClock.elapsedRealtime())
+        }?.generation
+        val cropRegion get() = ticket.source.let { source ->
+            val view = CarDisplayLayout.state.value?.view
+            if (source.boundXiaomiWindow) InstrumentCrop.select(source.xiaomiParent)
+            else InstrumentCrop.projected(source.width, source.height,
+                view?.width ?: 0, view?.height ?: 0)
+        }
+        // StatusBarNotification.postTime uses wall time. A delivery queued before
+        // this window was verified cannot prove that it belongs to the window.
+        val boundAtMillis = System.currentTimeMillis()
     }
     private val state = CarWithMapBindingState<IBinder>()
     private val foreground = CarWithForegroundEntry()
@@ -26,6 +43,8 @@ internal object CarWithInstrumentMap {
     private val lifecycle = Any()
     private val revisions = AtomicLong()
     private val probes = CarWithMapProbes()
+    private val hudDemand = CarWithHudMapDemand()
+    val hudWindowRequested get() = active && hudDemand.active(SystemClock.elapsedRealtime())
     private val clock = Executors.newSingleThreadScheduledExecutor { task ->
         Thread(task, "carwith-map-observer-clock").apply { isDaemon = true }
     }
@@ -46,13 +65,33 @@ internal object CarWithInstrumentMap {
         return published?.takeIf(::isCurrent)
     }
 
+    // HUD and video share discovery, never the permission to record a frame.
+    // No synchronous shell query from the iAP2 callback or its write guard.
+    fun currentForHud(): Binding? {
+        if (!HyperCarRepo.carWithInstrumentMapAllowed) {
+            if (!HyperCarRepo.carWithHudMapAllowed) return null
+            hudDemand.request(SystemClock.elapsedRealtime())
+        }
+        active = true
+        return published?.takeIf(::isCurrentForHud)
+    }
+
+    fun isCurrentForHud(binding: Binding): Boolean {
+        val amap = binding.ticket.source.boundLinkAmap
+        val permitted = if (HyperCarRepo.carWithInstrumentMapAllowed) isCurrent(binding)
+            else amap && hudDemand.active(SystemClock.elapsedRealtime()) && currentWindow(binding) &&
+                binding.ticket.access === HyperCarRepo.mapObservationAccess
+        return permitted && (!amap || binding.hudGeneration != null) && published === binding
+    }
+
     fun forEncoder(expected: Binding): Binding? = synchronized(lifecycle) {
         if (!isCurrent(expected)) return null
+        val current = published ?: return null
         val ticket = state.forEncoder(expected.ticket) ?: return null
         probes.retire()
         revisions.incrementAndGet()
         nextProbe = 0L
-        Binding(ticket).also { published = it }
+        Binding(ticket, current.hudProof).also { published = it }
     }
 
     fun refresh() {
@@ -61,13 +100,18 @@ internal object CarWithInstrumentMap {
 
     fun serviceReady(access: Any) {
         synchronized(lifecycle) {
-            if (active && access === HyperCarRepo.instrumentMapAccess && published == null) nextProbe = 0L
+            if (active && access === HyperCarRepo.mapObservationAccess && published == null) nextProbe = 0L
         }
     }
 
-    fun invalidate() {
+    fun invalidate() = resetObserver(stop = true)
+
+    private fun resetObserver(stop: Boolean) {
         synchronized(lifecycle) {
-            active = false
+            if (stop) {
+                active = false
+                hudDemand.clear()
+            }
             probes.retire()
             revisions.incrementAndGet()
             published = null
@@ -81,8 +125,12 @@ internal object CarWithInstrumentMap {
         }
     }
 
-    fun isCurrent(binding: Binding): Boolean = active && published === binding &&
-        state.isCurrent(binding.ticket) && SpikeShell.mapServiceBinder === binding.ticket.service &&
+    // A HUD proof can expire independently of the video capture. Video owners
+    // still need the same exact ticket, which forEncoder replaces on stop/show.
+    private fun currentWindow(binding: Binding) = active && published?.ticket === binding.ticket &&
+        state.isCurrent(binding.ticket) && SpikeShell.mapServiceBinder === binding.ticket.service
+
+    fun isCurrent(binding: Binding): Boolean = currentWindow(binding) &&
         binding.ticket.access === HyperCarRepo.instrumentMapAccess
 
     fun verifyWrite(binding: Binding): Boolean {
@@ -96,7 +144,7 @@ internal object CarWithInstrumentMap {
     }
 
     private fun retireIfCurrent(binding: Binding, captureRevision: Long) = synchronized(lifecycle) {
-        if (published === binding && state.clearAfterCapture(binding.ticket, captureRevision, revisions.get())) {
+        if (published?.ticket === binding.ticket && state.clearAfterCapture(binding.ticket, captureRevision, revisions.get())) {
             if (binding.ticket.source.requiresWindowProof) probes.retire()
             revisions.incrementAndGet()
             published = null
@@ -127,22 +175,31 @@ internal object CarWithInstrumentMap {
         return null
     }
 
+    private fun observationWanted(now: Long) = HyperCarRepo.carWithInstrumentMapAllowed ||
+        hudDemand.active(now) && HyperCarRepo.carWithHudMapAllowed
+
     private fun probe() {
         val revision = revisions.get()
         val now = SystemClock.elapsedRealtime()
-        if (!active || now < nextProbe || !probes.available()) return
-        val access = HyperCarRepo.verifyInstrumentMapAccess()
+        if (!active || now < nextProbe) return
+        if (!observationWanted(now)) {
+            synchronized(lifecycle) {
+                if (revision == revisions.get() && !observationWanted(SystemClock.elapsedRealtime())) invalidate()
+            }
+            return
+        }
+        if (!probes.available()) return
+        val access = HyperCarRepo.verifyMapObservationAccess()
         val binder = SpikeShell.mapServiceBinder
         if (access == null || binder == null) {
             if (access != null && binder == null) HyperCarRepo.restoreMapService(access)
             synchronized(lifecycle) {
                 if (revision != revisions.get() || !active) return
                 // A slower check may have been superseded by a successful reauthorization.
-                if (HyperCarRepo.instrumentMapAccess != null && SpikeShell.mapServiceBinder != null) return
-                invalidate()
+                if (HyperCarRepo.mapObservationAccess != null && SpikeShell.mapServiceBinder != null) return
                 // Keep observing the pinned source through temporary grant or UserService loss.
                 // The next probe must obtain a fresh live grant before any Binder work.
-                active = HyperCarRepo.carWithInstrumentMapAllowed
+                resetObserver(stop = !observationWanted(SystemClock.elapsedRealtime()))
                 nextProbe = now + 1000L
             }
             return
@@ -154,6 +211,7 @@ internal object CarWithInstrumentMap {
             revisions.incrementAndGet()
         }
         val owner = access.owner
+        val observedAt = SystemClock.elapsedRealtime()
         // A stalled Binder query consumes one worker only. Its late result cannot resurrect a source.
         clock.schedule({
             synchronized(lifecycle) {
@@ -170,7 +228,7 @@ internal object CarWithInstrumentMap {
                     state.clear()
                 }
             }
-        }, 2500, TimeUnit.MILLISECONDS)
+        }, CarWithHudMapDemand.PROOF_TIMEOUT_MS, TimeUnit.MILLISECONDS)
         worker.execute {
             try {
                 val fields = SpikeShell.observeCarWithMap(binder, owner)
@@ -180,18 +238,31 @@ internal object CarWithInstrumentMap {
                     else -> "CarLife+"
                 }
                 val observation = CarWithMapObservation.parse(fields, owner)
-                val source = observation.source?.takeUnless { it.xiaomiAmap && it.amapWindowToken == null }
-                if (revisions.get() != request || HyperCarRepo.verifyInstrumentMapAccess() !== access) return@execute
-                synchronized(lifecycle) {
+                val source = observation.source?.takeUnless { it.xiaomiAmap && (it.amapWindowToken == null || it.surfaceKey == null) }
+                val previous = published?.ticket
+                val map = source?.takeIf { it.boundXiaomiWindow || it.boundCarPlusAmap || it.systemMapWindow }
+                    ?.let { it.layerPackage ?: it.mapProvider?.packageName }
+                val sameWindow = previous != null && previous.source == source &&
+                    previous.service === binder && previous.access === access
+                if (revisions.get() != request || HyperCarRepo.verifyMapObservationAccess() !== access) return@execute
+                fun commit() = synchronized(lifecycle) {
+                    val finishedAt = SystemClock.elapsedRealtime()
                     if (revisions.get() != request || !active || SpikeShell.mapServiceBinder !== binder ||
-                        HyperCarRepo.instrumentMapAccess !== access) return@synchronized
+                        !observationWanted(finishedAt) || HyperCarRepo.mapObservationAccess !== access ||
+                        !HyperCarRepo.carWithInstrumentMapAllowed && !hudDemand.verified(observedAt, finishedAt))
+                        return@synchronized
+                    val current = published
+                    val proof = if (source?.boundLinkAmap == true) {
+                        hudDemand.confirm(current?.hudProof.takeIf { sameWindow }, request, observedAt, finishedAt)
+                            ?: return@synchronized
+                    } else null
                     // Complete the request so its timeout does not retire a successful observation.
                     revisions.incrementAndGet()
                     foreground.observe(observation.focused, observation.parentId)
                     foregroundAccess = access
                     if (source == null) {
                         if (missingSince == null) missingSince = now
-                        if (owner == CarWithSourceProvider.Oppo.packageName) {
+                        if (owner == CarWithSourceProvider.Oppo.packageName && HyperCarRepo.carWithInstrumentMapAllowed) {
                             val finished = SystemClock.elapsedRealtime()
                             nextProbe = finished + carPlusProbeDelay(finished - (missingSince ?: now))
                         }
@@ -211,14 +282,28 @@ internal object CarWithInstrumentMap {
                     } else {
                         val waitMs = missingSince?.let { now - it } ?: 0L
                         missingSince = null
-                        val ticket = state.update(source, binder, access)
-                        if (published?.ticket !== ticket) {
-                            published = Binding(ticket)
+                        val ticket = if (sameWindow) requireNotNull(previous) else state.update(source, binder, access)
+                        if (current == null || current.ticket !== ticket || current.hudProof !== proof) {
+                            if (map != null) CarWithNavigation.onVerifiedMap(map, SystemClock.elapsedRealtime(), proof?.generation)
+                            published = Binding(ticket, proof)
                             val density = if (source.boundCarPlusMap) " dpi=${source.carPlusDpi ?: "unknown"}" else ""
-                            HyperCarRepo.log("CARWITH-MAP: native map display=${source.id} provider=$label size=${source.width}x${source.height}$density windowBound=${source.windowToken != null || source.boundXiaomiWindow} focused=${observation.focused} waitMs=$waitMs map=${source.mapProvider.name}")
+                            val mode = if (HyperCarRepo.carWithInstrumentMapAllowed) "video" else "hud_only"
+                            val proofLabel = when {
+                                source.dedicatedMiniMap -> "dedicated"
+                                source.contentWindow -> "visible_surface"
+                                else -> "ucar"
+                            }
+                            HyperCarRepo.log("CARWITH-MAP: native map display=${source.id} provider=$label size=${source.width}x${source.height}$density " +
+                                "windowBound=${source.windowToken != null || source.boundXiaomiWindow} focused=${observation.focused} " +
+                                "waitMs=$waitMs map=${source.mapProvider?.name ?: "dedicated"} proof=$proofLabel mode=$mode")
                         }
                     }
                 }
+                // Same lock order as navigation reset. No shell calls while publishing.
+                if (source?.boundLinkAmap == true || map != null && !sameWindow ||
+                    source == null && previous?.source?.boundLinkAmap == true)
+                    HudSourceWrites.publish { commit() }
+                else commit()
             } finally { probes.finish(request) }
         }
     }

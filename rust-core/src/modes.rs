@@ -193,6 +193,16 @@ enum M2ProVideo {
     Streaming,
 }
 
+// Only an installed ccNC video stream can need a post-camera replacement.
+#[derive(Clone, Copy, Debug, Default)]
+enum CcncParking {
+    #[default]
+    NotInstalled,
+    Idle,
+    Borrowed,
+    Returned(tokio::time::Instant),
+}
+
 // MGU-81 can report an empty borrowID in /info and return a named ID at reconnect.
 // Never infer a release from requestUI alone or from an unmatched live camera return.
 #[derive(Clone, Debug)]
@@ -234,6 +244,7 @@ pub struct Modes {
     playback_enabled: bool,
     // Until the first ccNC media sender is installed, an Untake only frees the slot.
     ccnc: bool,
+    ccnc_parking: CcncParking,
     ccnc_waiting_for_media: bool,
     aibox: bool,
     receiver_audio_taken: bool,
@@ -747,7 +758,29 @@ impl Modes {
         self.main_transport_generation() == revision && (self.screen_owned() || self.m2pro_video != M2ProVideo::Disabled)
     }
     pub(crate) fn main_video_allowed(&self) -> bool {
-        self.screen_owned() || self.m2pro_video == M2ProVideo::Streaming
+        (self.screen_owned() && self.ccnc_return().is_none()) || self.m2pro_video == M2ProVideo::Streaming
+    }
+    pub(crate) fn ccnc_return(&self) -> Option<(u64, tokio::time::Instant)> {
+        match self.ccnc_parking {
+            CcncParking::Returned(since) if self.screen_owned() => Some((self.screen_grant_generation, since)),
+            _ => None,
+        }
+    }
+    pub(crate) fn ccnc_video_installed(&mut self) {
+        if self.ccnc { self.ccnc_parking = CcncParking::Idle; }
+    }
+    fn observe_ccnc_borrow(&mut self, row: &Value) {
+        if !self.ccnc || matches!(self.ccnc_parking, CcncParking::NotInstalled) { return; }
+        let screen = &self.resources[0];
+        match integer(row, "transferType") {
+            Some(1) => self.ccnc_parking = CcncParking::Idle,
+            // A Take, a snapshot or an ordinary interrupt alone is not camera evidence.
+            Some(3) if screen.current == 2 && screen.permanent == 1 &&
+                priority(row) == Some(USER_INITIATED) && constraint(row, "unborrowConstraint") == Some(NEVER) => {
+                self.ccnc_parking = CcncParking::Borrowed;
+            }
+            _ => {}
+        }
     }
     pub(crate) fn can_write_main(&self, revision: u64) -> bool {
         self.main_transport_generation() == revision && self.main_video_allowed()
@@ -768,6 +801,9 @@ impl Modes {
         let after = &self.resources[0];
         if before.permanent != after.permanent {
             self.screen_permanent_generation = self.screen_permanent_generation.wrapping_add(1);
+            if self.ccnc && !matches!(self.ccnc_parking, CcncParking::NotInstalled) {
+                self.ccnc_parking = CcncParking::Idle;
+            }
         }
         if before != after {
             self.revision = self.revision.wrapping_add(1);
@@ -775,6 +811,13 @@ impl Modes {
         // Constraint updates still supersede a pending modes declaration. Only a change
         // of holder invalidates the grant attached to a pending or installed video stream.
         if before.current != after.current {
+            // A second hold during debounce cancels that grant. Only the final
+            // matching return starts a new interval, even for overlapping IDs.
+            if matches!(self.ccnc_parking, CcncParking::Borrowed | CcncParking::Returned(_)) {
+                self.ccnc_parking = if after.current == 1 && after.borrows.is_empty() {
+                    CcncParking::Returned(tokio::time::Instant::now())
+                } else { CcncParking::Borrowed };
+            }
             self.m2pro_retained_transport = None;
             self.m2pro_return = None;
             self.screen_grant_generation = self.screen_grant_generation.wrapping_add(1);
@@ -985,6 +1028,18 @@ impl Modes {
                 }
                 let transfer = integer(v, "transferType");
                 if id == 0 {
+                    // #585: AIBox can Borrow over its own initial Take. Repeating
+                    // or releasing the permanent Take does not return the camera.
+                    // With permanent=0 the last matching Unborrow frees the slot
+                    // for the usual post-ACK local reclaim, in either packet order.
+                    if next.aibox && matches!(transfer, Some(1 | 2)) && before.current == 2 &&
+                        !before.borrows.is_empty() {
+                        let screen = &mut next.resources[0];
+                        screen.borrows = before.borrows.iter().filter(|hold|
+                            !matches!(hold.id, BorrowId::UnknownInitial | BorrowId::Snapshot)
+                        ).cloned().collect();
+                        if !screen.borrows.is_empty() { screen.current = 2; }
+                    }
                     next.observe_initial_screen_return(v, &before, received, values.len() == 1);
                 }
                 if matches!(transfer, Some(3 | 4)) {
@@ -1010,6 +1065,7 @@ impl Modes {
                         }
                     }
                     next.track_screen_change(&before);
+                    next.observe_ccnc_borrow(v);
                 }
                 if id == 1 {
                     match integer(v, "transferType") {
@@ -1338,6 +1394,7 @@ impl Modes {
         ModeReply { body: Vec::new(), receiver_audio_take, audio_returned, audio_requires_claim: false }
     }
     pub fn request_ui(&mut self) {
+        if self.aibox { self.receiver_screen_requested = true; }
         let before=self.resources[0].clone();
         crate::emit_log(&format!("MODES: requestUI before {}", self.diagnostics()));
         // ccNC and AIBox may send requestUI while the camera or parking UI still holds
@@ -1347,6 +1404,15 @@ impl Modes {
         self.track_screen_change(&before);
         crate::emit_log(&format!("MODES: requestUI local screen claim accepted={accepted} screen={}/{} audio={}/{}; receiver display unconfirmed",
             self.resources[0].current, self.resources[0].permanent, self.resources[1].current, self.resources[1].permanent));
+    }
+
+    // #585: only the untouched initial double-NEVER declaration identifies
+    // this wait. A new Take, even with identical values, is a live decision.
+    pub(crate) fn aibox_waiting_for_ui(&self) -> bool {
+        let screen = &self.resources[0];
+        self.aibox && self.revision == 0 && !self.receiver_screen_requested &&
+            screen.current == 2 && screen.permanent == 2 && screen.borrows.is_empty() &&
+            screen.take == NEVER && screen.borrow == NEVER
     }
 
     pub(crate) fn can_claim_startup_500(&self) -> bool {
@@ -1501,6 +1567,37 @@ mod tests {
             ("borrowID", name)])
     }
     fn resources(entries: Vec<Value>) -> Value { Value::dict(vec![("resources", Value::array(entries))]) }
+
+    #[test]
+    fn aibox_untake_does_not_release_overlapping_camera_and_parking_holds() {
+        let initial = Value::dict(vec![("modes", resources(vec![resource(1, 1)]))]);
+        let generation = Default::default();
+        let apply = |m: &mut Modes, rows| {
+            let cmd = Value::dict(vec![("type", Value::str("changeModes")), ("params", resources(rows))]);
+            let ack = m.response(&cmd, &generation).unwrap();
+            assert_eq!(integer(&bplist::parse(&ack.body).unwrap(), "status"), Some(0));
+        };
+        for return_first in [false, true] {
+            let mut m = Modes::aibox_initial(&initial, true);
+            let mut rows = vec![held(1, Value::int(7)), named(1, 3, Value::int(8))];
+            rows.insert(if return_first { 0 } else { 2 }, resource(1, 2));
+            apply(&mut m, rows);
+            let grant = m.screen_grant_generation();
+            for row in [resource(1, 2), named(1, 4, Value::int(9)), named(1, 4, Value::int(7)),
+                named(1, 4, Value::int(7)), resource(1, 2)] {
+                apply(&mut m, vec![row]);
+                m.request_ui();
+                assert!(!m.main_video_allowed() && !m.aibox_waiting_for_ui());
+                assert_eq!(m.screen_grant_generation(), grant);
+            }
+            apply(&mut m, vec![named(1, 4, Value::int(8))]);
+            assert!(m.main_video_allowed());
+        }
+        // Keep the original wireless box semantics.
+        let mut other = Modes::screen_initial(&initial, true, "box", true);
+        apply(&mut other, vec![held(1, Value::int(7)), resource(1, 2)]);
+        assert!(other.screen_owned());
+    }
 
     #[test]
     fn borrow_id_retransmission_and_unmatched_return_preserve_both_grants() {
@@ -2320,6 +2417,55 @@ mod tests {
             m.request_ui();
             assert!(m.screen_owned());
         }
+    }
+
+    #[test]
+    fn ccnc_parking_requires_a_live_stream_and_the_final_matching_return() {
+        for camera_first in [true, false] {
+            let mut m = Modes::ccnc_initial(&Value::dict(vec![]), true);
+            assert!(m.claim_ccnc_screen().is_some());
+            assert!(m.change(&resources(vec![camera_borrow(NEVER)])));
+            assert!(m.change(&change(1, 4)));
+            assert!(m.main_video_allowed(), "startup must remain a normal first SETUP");
+            m.ccnc_video_installed();
+            assert!(m.change(&resources(vec![camera_borrow(NEVER), held(1, Value::str("park"))])));
+            assert!(m.change(&resources(vec![named(1, 4, Value::str("wrong"))])));
+            let park = named(1, 4, Value::str("park"));
+            let camera = resource(1, 4);
+            let [first, last] = if camera_first { [camera, park] } else { [park, camera] };
+            assert!(m.change(&resources(vec![first])));
+            assert!(!m.screen_owned());
+            assert!(m.ccnc_return().is_none());
+            assert!(m.change(&resources(vec![last.clone()])));
+            let pending = m.ccnc_return().unwrap();
+            assert!(m.screen_owned() && !m.main_video_allowed());
+            assert!(m.change(&resources(vec![last])));
+            m.request_ui();
+            assert_eq!(m.ccnc_return(), Some(pending));
+            assert!(!m.main_video_allowed());
+            m.ccnc_video_installed();
+            assert!(m.main_video_allowed());
+            assert!(m.ccnc_return().is_none());
+        }
+    }
+
+    #[test]
+    fn ccnc_take_and_other_profiles_do_not_arm_parking_rebuild() {
+        let mut m = Modes::ccnc_initial(&Value::dict(vec![]), true);
+        assert!(m.claim_ccnc_screen().is_some());
+        m.ccnc_video_installed();
+        assert!(m.change(&change(1, 1)));
+        assert!(m.change(&change(1, 2)));
+        m.request_ui();
+        assert!(m.main_video_allowed());
+        assert!(m.ccnc_return().is_none());
+
+        let mut other = Modes::initial();
+        other.ccnc_video_installed();
+        assert!(other.change(&resources(vec![camera_borrow(NEVER)])));
+        assert!(other.change(&change(1, 4)));
+        assert!(other.main_video_allowed());
+        assert!(other.ccnc_return().is_none());
     }
 
     #[test]
