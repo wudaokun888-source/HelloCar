@@ -30,6 +30,7 @@
     <string name="car_switch_music_source">Switch music source</string>
     <string name="car_open_in_music_card">Open in music card</string>
     <string name="car_expand_projected_app">Expand projected app</string>
+    <string name="car_map_fullscreen">Open fullscreen map</string>
     <string name="car_playing">Playing</string>
     <string name="car_show_lyrics">Show lyrics</string>
     <string name="car_show_track">Show track info</string>
@@ -331,7 +332,6 @@
     <string name="car_immersive_hint">Immersive mode keeps the map open behind collapsible music and app windows. Layout changes apply on the next connection.</string>
     <string name="car_style_preview">Preview only. Applying a style keeps your layout and day/night settings.</string>
     <string name="car_style_apply">Save</string>
-    <string name="car_map_fullscreen">Full-screen map</string>
     <string name="theme_refreshing">Refreshing…</string>
     <string name="theme_applied">Applied</string>
     <string name="theme_layout_hint">Preview only. The standard layout is used when space is limited.</string>

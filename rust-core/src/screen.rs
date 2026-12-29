@@ -403,6 +403,18 @@ impl ScreenSender {
         self.tcp_diagnostics.as_ref().map(|(_, id)| *id)
     }
 
+    // Numeric streamConnectionID can be reused. This token lives exactly
+    // as long as this sender, without keeping its socket alive.
+    pub(crate) fn writer_token(&self) -> Option<std::sync::Weak<std::sync::atomic::AtomicU64>> {
+        self.feedback_writes.as_ref().map(Arc::downgrade)
+    }
+
+    fn owns_video_slot(&self, p: &crate::pipeline::Pipeline, id: u64) -> bool {
+        p.video_tcp.as_ref().is_some_and(|tcp| tcp.connection_id == id) &&
+            (!self.aibox_grant_guard || (self.keyframe_trace.as_ref().is_some_and(|t| t.control == p.control_trace_id)
+                && self.feedback_writes.as_ref().is_some_and(|w| Arc::as_ptr(w) == p.main_video_writes.as_ptr())))
+    }
+
     // SETUP may open a socket before the pump accepts its grant. Only an installed
     // sender can service a receiver request on this engine.
     pub(crate) fn activate_keyframe_trace(&mut self) {
@@ -414,7 +426,7 @@ impl ScreenSender {
         }
         if let (Some((pipeline, id)), Some(trace)) = (&self.tcp_diagnostics, &self.keyframe_trace) {
             let mut p = pipeline.lock();
-            if p.control_trace_id == trace.control && p.video_tcp.as_ref().is_some_and(|tcp| tcp.connection_id == *id) {
+            if p.control_trace_id == trace.control && self.owns_video_slot(&p, *id) {
                 // #433: a complete parking cycle can fit between TCP open and
                 // installation. After publication, retained_screen_changed
                 // advances the floor under this same lock on each return.
@@ -430,7 +442,7 @@ impl ScreenSender {
         let trace = self.keyframe_trace.as_deref()?;
         let p = self.tcp_diagnostics.as_ref()?.0.lock();
         (p.control_trace_id == trace.control
-            && p.video_tcp.as_ref().is_some_and(|tcp| tcp.connection_id == trace.connection)).then_some(trace)
+            && self.owns_video_slot(&p, trace.connection)).then_some(trace)
     }
 
     pub(crate) fn note_keyframe_request(&self, reason: &'static str) {
@@ -507,13 +519,18 @@ impl ScreenSender {
             if let Some(stats) = &p.source_cadence { stats.lock().bind(Some(connection_id)); }
             p.video_tcp = Some(snapshot);
             p.main_video_writes = std::sync::Arc::downgrade(&writes);
+            if let Some(diag) = &mut p.aibox {
+                diag.hint = "replacement";
+                diag.feedback = None;
+            }
             p.main_video_projection_trace = None;
             p.main_video_connection = None;
             p.set_screen_config_size(None);
             p.video_format = None;
             p.video_output_mode = None;
         }
-        self.tcp_monitor=Some(crate::tcp_diagnostics::TcpMonitor::start(self.w.as_ref().as_raw_fd(),connection_id,pipeline.clone()));
+        let aibox_writer = self.aibox_grant_guard.then(|| Arc::downgrade(&writes));
+        self.tcp_monitor=Some(crate::tcp_diagnostics::TcpMonitor::start(self.w.as_ref().as_raw_fd(),connection_id,pipeline.clone(),aibox_writer));
         self.tcp_diagnostics=Some((pipeline,connection_id));
         self.feedback_writes=Some(writes);
     }
@@ -521,7 +538,7 @@ impl ScreenSender {
         if let Some((pipeline, id)) = &self.tcp_diagnostics {
             let mut p = pipeline.lock();
             if p.viewport_revision == self.viewport_revision &&
-                p.video_tcp.as_ref().is_some_and(|tcp| tcp.connection_id == *id) {
+                self.owns_video_slot(&p, *id) {
                 p.withdraw_viewport();
                 p.set_screen_config_size(None);
             }
@@ -534,7 +551,7 @@ impl ScreenSender {
         if let Some((pipeline,id)) = &self.tcp_diagnostics {
             let mut p = pipeline.lock();
             if p.viewport_revision == self.viewport_revision &&
-                p.video_tcp.as_ref().is_some_and(|tcp| tcp.connection_id == *id) {
+                self.owns_video_slot(&p, *id) {
                 p.video_output_mode = None;
                 p.video_format = sps_size.map(|(width,height)| crate::pipeline::VideoFormat {
                     width, height, codec: self.codec.as_str()
@@ -551,7 +568,7 @@ impl ScreenSender {
     fn publish_main_video_ready(&self, ready: bool) {
         if let Some((pipeline, id)) = &self.tcp_diagnostics {
             let mut p = pipeline.lock();
-            if p.video_tcp.as_ref().is_some_and(|tcp| tcp.connection_id == *id) {
+            if self.owns_video_slot(&p, *id) {
                 // A record already started on TCP has to finish. Its completion cannot
                 // publish readiness for a newer grant or undo a receiver Take.
                 if ready && self.keyframe_trace.as_ref().is_some_and(|t| !t.can_publish_picture()) { return; }
@@ -566,14 +583,16 @@ impl ScreenSender {
         if let Some((pipeline,id))=&self.tcp_diagnostics {
             let snapshot=crate::tcp_diagnostics::TcpSnapshot::capture(self.w.as_ref().as_raw_fd(),*id);
             let mut p=pipeline.lock();
-            if p.video_tcp.as_ref().map(|s|s.connection_id)==Some(*id) {p.video_tcp=Some(snapshot);}
+            if self.owns_video_slot(&p, *id) {p.video_tcp=Some(snapshot);}
         }
     }
 
     pub fn transport_diagnostics(&self) -> String {
         self.sample_tcp();
-        self.tcp_diagnostics.as_ref().and_then(|(pipeline,id)|
-            pipeline.lock().video_tcp.as_ref().filter(|s|s.connection_id==*id).map(|s|s.summary()))
+        self.tcp_diagnostics.as_ref().and_then(|(pipeline,id)| {
+            let p = pipeline.lock();
+            p.video_tcp.as_ref().filter(|_| self.owns_video_slot(&p, *id)).map(|s| s.summary())
+        })
             .unwrap_or_else(||"TCP diagnostics unavailable".into())
     }
 
@@ -643,6 +662,25 @@ impl ScreenSender {
         self.retained_lifecycle
     }
 
+    // Called by the pump with the grant locked, after the old socket was dropped.
+    pub(crate) fn try_resume_ccnc_video(&mut self) -> bool {
+        if !self.retained_lifecycle || self.current_keyframe_trace().is_none() { return false; }
+        let Some((pipeline, _)) = &self.tcp_diagnostics else { return false; };
+        let Some(gate) = &self.ownership else { return false; };
+        let link = pipeline.lock().wifi_id;
+        // A low-speed sample can arrive while InstallIfOwned is in the pump queue.
+        if crate::wifi_iap2::while_ccnc_parking_clear(link, || {
+            gate.store(true, std::sync::atomic::Ordering::Release);
+        }).is_none() { return false; }
+        self.live_start = true;
+        // The receiver's Unborrow did not reopen the old trace. Invalidate
+        // queued source RESETs here, before requesting a live frame on the new one.
+        if let Some(hub) = pipeline.lock().screen_source.as_ref().and_then(|hub| hub.upgrade()) {
+            hub.mark_screen_returned();
+        }
+        true
+    }
+
     pub(crate) fn set_retained_modes(&mut self, modes: Arc<parking_lot::Mutex<crate::modes::Modes>>, grant: u64) {
         if self.aibox_grant_guard {
             // Called under the installation grant lock. The preconnected TCP
@@ -689,7 +727,7 @@ impl ScreenSender {
     fn observe_owner(&mut self) -> bool {
         let owned = self.ownership.as_ref().map(|v| v.load(std::sync::atomic::Ordering::Acquire)).unwrap_or(true)
             && self.resource_grant.as_ref().map(|(modes,revision)|modes.lock().can_write_main(*revision)).unwrap_or(true)
-            && self.retained_modes.as_ref().map(|modes| modes.lock().screen_owned()).unwrap_or(true);
+            && self.retained_modes.as_ref().map(|modes| modes.lock().main_video_allowed()).unwrap_or(true);
         if self.last_owner != Some(owned) {
             let was_paused = self.last_owner == Some(false);
             self.video_log(format_args!("screen gate video_allowed={owned} written_frames={} source_units={} (local arbitration; not receiver display confirmation)", self.frames, self.source_frames));
@@ -1147,7 +1185,7 @@ impl ScreenSender {
         if self.resource_grant.is_none() && self.keyframe_trace.is_some() {
             if self.keyframe_trace.as_ref().and_then(|t| t.pending_return()) != returning ||
                 self.ownership.as_ref().is_some_and(|gate| !gate.load(std::sync::atomic::Ordering::Acquire)) ||
-                self.retained_modes.as_ref().is_some_and(|modes| !modes.lock().screen_owned()) {
+                self.retained_modes.as_ref().is_some_and(|modes| !modes.lock().main_video_allowed()) {
                 return Ok(false);
             }
         }
