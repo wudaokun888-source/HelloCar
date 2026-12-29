@@ -16,6 +16,7 @@ import android.media.session.PlaybackState
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.view.KeyEvent
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -30,10 +31,54 @@ import io.github.hypercar.session.EngineCallbackGate
 import io.github.hypercar.shizuku.ExecResult
 import io.github.hypercar.shizuku.ShellDispatchCancelled
 import io.github.hypercar.shizuku.ShizukuTools
+import io.github.hypercar.spike.SpikeShell
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.runBlocking
+
+internal const val APPLE_MUSIC_PACKAGE = "com.apple.android.music"
+
+// Only two explicit rejections allow a transport fallback. A lost reply
+// cannot tell us whether the player already processed that edge.
+internal fun sendPlayerKey(pkg: String, send: (Int) -> Boolean): Boolean {
+    if (pkg != APPLE_MUSIC_PACKAGE) return false
+    val down = runCatching { send(KeyEvent.ACTION_DOWN) }.getOrNull()
+    val up = runCatching { send(KeyEvent.ACTION_UP) }.getOrNull()
+    return down != false || up != false
+}
+
+private fun MediaController.sendCardKey(code: Int): Boolean {
+    val now = SystemClock.uptimeMillis()
+    return sendPlayerKey(packageName) { action ->
+        dispatchMediaButtonEvent(KeyEvent(now, now, action, code, 0))
+    }
+}
+
+// A home can outlive its receiver session, and a player can outlive both.
+internal data class MusicCardOwner(val home: Long, val session: Long) {
+    fun matches(currentHome: Long, player: Long) = home == currentHome && session == player
+}
+
+internal class AppleCardSeeks {
+    private val revision = java.util.concurrent.atomic.AtomicLong()
+    fun advance() = revision.incrementAndGet()
+
+    // Only the latest release can leave the queue. The shell rechecks the same
+    // predicate after reading live metadata, immediately before seekTo().
+    fun dispatch(ticket: Long, current: () -> Boolean,
+                 shell: (admit: () -> Boolean) -> Boolean?, direct: (admit: () -> Boolean) -> Unit) {
+        val claimed = ticket + 1
+        if (!revision.compareAndSet(ticket, claimed)) return
+        fun admit() = revision.get() == claimed && current()
+        try {
+            if (admit() && shell(::admit) == null && admit()) direct(::admit)
+        } finally {
+            // A lost Binder reply can outlive the caller. Never retire a newer drag.
+            revision.compareAndSet(claimed, claimed + 1)
+        }
+    }
+}
 
 internal class ReceiverPauseTarget<P, K>(val player: P, val token: K, val generation: Long, val switchRevision: Long) {
     val playingSinceNs = System.nanoTime()
@@ -1680,7 +1725,7 @@ object MusicBridge {
         val durationMs = md?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L
         val currentTrackRevision = trackEpoch.update(listOf(pkg, itemId, track.title, track.artist,
             md?.getString(MediaMetadata.METADATA_KEY_ALBUM), activeQueueId,
-            durationMs.takeIf { pkg == KUGOU_PACKAGE || pkg == NETEASE_PACKAGE }))
+            durationMs.takeIf { retainsSessionLyrics(pkg) }))
         val art = MusicArtwork.resolve(ctx, pkg, md, track, c.sessionToken, sessionGeneration,
             currentTrackRevision) { publish() }
         val nowMs = SystemClock.elapsedRealtime()
@@ -1784,16 +1829,43 @@ object MusicBridge {
         }
     }
 
-    fun playPause() {
-        cancelAutoPlay()
-        val c = controller ?: return
-        if (playback?.state == PlaybackState.STATE_PLAYING) {
-            manualPauseRequested = true
-            c.transportControls.pause()
-        } else {
-            manualPauseRequested = false
-            requestPlaybackAudio("playPause")
-            c.transportControls.play()
+    private fun ownsCard(owner: MusicCardOwner): Boolean =
+        CarUiCaster.running && owner.matches(CarReceiverUi.state.value.session, sessionGeneration) &&
+            observedSelectionRevision == packageSwitchRevision.get()
+
+    internal fun cardKey(owner: MusicCardOwner, code: Int) = onMusicThread(wait = false) {
+        if (!ownsCard(owner)) return@onMusicThread
+        val target = controller ?: return@onMusicThread
+        when (code) {
+            KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE -> {
+                val pause = code == KeyEvent.KEYCODE_MEDIA_PAUSE
+                // The displayed action may already have been fulfilled by a phone or HID key.
+                if (pause != (playback?.state == PlaybackState.STATE_PLAYING)) return@onMusicThread
+                cancelAutoPlay()
+                manualPauseRequested = pause
+                if (!pause) requestPlaybackAudio("playPause")
+            }
+            KeyEvent.KEYCODE_MEDIA_NEXT, KeyEvent.KEYCODE_MEDIA_PREVIOUS -> {
+                if (_state.value.packageName == APPLE_MUSIC_PACKAGE) {
+                    appleCardSeeks.advance()
+                    stopMediaHold()
+                }
+            }
+            else -> return@onMusicThread
+        }
+        runCatching {
+            if (target !== controller || !ownsCard(owner)) return@runCatching
+            if (target.sendCardKey(code) || target !== controller || !ownsCard(owner)) return@runCatching
+            val controls = target.transportControls
+            when (code) {
+                KeyEvent.KEYCODE_MEDIA_PLAY -> controls.play()
+                KeyEvent.KEYCODE_MEDIA_PAUSE -> controls.pause()
+                KeyEvent.KEYCODE_MEDIA_NEXT -> controls.skipToNext()
+                KeyEvent.KEYCODE_MEDIA_PREVIOUS -> controls.skipToPrevious()
+                else -> Unit
+            }
+        }.onFailure {
+            HelloCarRepo.log("MUSIC: card key=$code failed=${it.javaClass.simpleName}")
         }
     }
 
@@ -1841,6 +1913,7 @@ object MusicBridge {
     }
 
     fun next() {
+        appleCardSeeks.advance()
         controller?.transportControls?.skipToNext()
     }
 
@@ -2020,6 +2093,7 @@ object MusicBridge {
                 val player = controller
                 val generation = sessionGeneration
                 val track = io.github.hypercar.iap2.Iap2NowPlayingSource.liveTrack()
+                appleCardSeeks.advance()
                 val downTime = SystemClock.uptimeMillis()
                 val code = CarMediaKeys.keyCode(usage)
                 val scanAction = if (usage == 0xb3) PlaybackState.ACTION_FAST_FORWARD else PlaybackState.ACTION_REWIND
@@ -2150,6 +2224,7 @@ object MusicBridge {
             }
             cancelAutoPlay()
             val resolved = CarMediaKeys.resolve(usage, beforeState, snapshot?.actions ?: 0L, hasSession = target != null)
+            if (resolved == 0xB5 || resolved == 0xB6) appleCardSeeks.advance()
             if (CarMediaKeys.requestsPlayback(resolved, beforeState)) requestPlaybackAudio("hid-0x${usage.toString(16)}")
             val generation = sessionGeneration
             val now = SystemClock.uptimeMillis()
@@ -2183,13 +2258,53 @@ object MusicBridge {
     }
 
     fun previous() {
+        appleCardSeeks.advance()
         controller?.transportControls?.skipToPrevious()
     }
 
-    internal fun seekFromLyrics(session: Long, track: Long, fraction: Float) = onMusicThread {
-        if (!musicDisplayConnected || !CarUiCaster.running || session != sessionGeneration) return@onMusicThread
+    private val appleCardSeeks = AppleCardSeeks()
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    private val appleSeekWorker by lazy { kotlinx.coroutines.Dispatchers.IO.limitedParallelism(1) }
+
+    internal fun seekFromLyrics(owner: MusicCardOwner, track: Long, fraction: Float) = onMusicThread(wait = false) {
+        if (!musicDisplayConnected || !ownsCard(owner)) return@onMusicThread
+        val session = owner.session
         val position = _state.value.lyricSeekPosition(session, track, fraction) ?: return@onMusicThread
-        runCatching { controller?.transportControls?.seekTo(position) }
+        val target = controller ?: return@onMusicThread
+        if (_state.value.packageName != APPLE_MUSIC_PACKAGE) {
+            runCatching { target.transportControls.seekTo(position) }
+            return@onMusicThread
+        }
+        val song = metadata ?: return@onMusicThread
+        val id = runCatching { song.getString(MediaMetadata.METADATA_KEY_MEDIA_ID) }
+            .getOrElse { return@onMusicThread }
+        val text = if (id.isNullOrBlank()) MusicTrackText(_state.value.title, _state.value.artist) else null
+        val receipt = keyReceipt()
+        val ticket = appleCardSeeks.advance()
+        stopMediaHold()
+        fun current(): Boolean {
+            val ui = CarReceiverUi.state.value
+            val now = _state.value
+            return musicDisplayConnected && CarUiCaster.running && owner.matches(ui.session, sessionGeneration) &&
+                !ui.limits.musicLists && playbackEngine == receipt.engine &&
+                packageSwitchRevision.get() == receipt.selection && now.packageName == APPLE_MUSIC_PACKAGE &&
+                now.lyricSeekPosition(session, track, fraction) == position &&
+                SystemClock.elapsedRealtime() - receipt.timeMs in 0L..1500L
+        }
+        launchScope.launch(appleSeekWorker) {
+            runCatching {
+                appleCardSeeks.dispatch(ticket, ::current, shell = { admit ->
+                    if (id.isNullOrBlank()) null else SpikeShell.seekAppleMusic(target.sessionToken, id, position, admit)
+                }, direct = { admit ->
+                    val live = target.metadata
+                    if (live != null && live.getString(MediaMetadata.METADATA_KEY_MEDIA_ID) == id &&
+                        (text == null || text.title.isNotBlank() && musicTrackText(live::getString) == text) &&
+                        position in 0L..live.getLong(MediaMetadata.METADATA_KEY_DURATION) && admit()) {
+                        target.transportControls.seekTo(position)
+                    }
+                })
+            }.onFailure { HelloCarRepo.log("MEDIA-SEEK: Apple Music failed=${it.javaClass.simpleName}") }
+        }
     }
 
     internal fun seekFromCar(positionMs: Long, track: io.github.hypercar.iap2.Iap2NowPlayingTrack, current: () -> Boolean) =
@@ -2197,6 +2312,7 @@ object MusicBridge {
             if (!carConnected || !current() || io.github.hypercar.iap2.Iap2NowPlayingSource.liveTrack() != track ||
                 playback?.actions?.let { it and PlaybackState.ACTION_SEEK_TO != 0L } != true) return@onMusicThread
             val target = controller ?: return@onMusicThread
+            appleCardSeeks.advance()
             stopMediaHold()
             val duration = _state.value.durationMs.takeIf { it > 0 } ?: Long.MAX_VALUE
             runCatching { target.transportControls.seekTo(positionMs.coerceIn(0L, duration)) }
@@ -2206,7 +2322,8 @@ object MusicBridge {
     private fun favoriteAction(ps: PlaybackState?, rated: Boolean?): PlaybackState.CustomAction? =
         FavoriteActionLabels.select(ps?.customActions.orEmpty(), rated) { it.name.toString() }
 
-    fun toggleFavorite() = onMusicThread {
+    internal fun toggleFavorite(owner: MusicCardOwner, track: Long) = onMusicThread(wait = false) {
+        if (!ownsCard(owner) || _state.value.mediaDetails.trackRevision != track) return@onMusicThread
         val c = controller ?: return@onMusicThread
         if (!_state.value.canLike) return@onMusicThread
         runCatching {
