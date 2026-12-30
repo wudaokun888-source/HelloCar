@@ -53,6 +53,7 @@ internal object CarWithNavigation {
             Triple(action, cue, n.optLong("replaySampledAt").takeIf { n.has("replaySampledAt") })
         }.getOrNull() else null
         var transition: CarWithNavigationState.Transition? = null
+        var retryRoute: Long? = null
         val loggedCue = HudSourceWrites.publish {
             if (!HyperCarRepo.carWithHudNavigationAllowed) {
                 state.reset(sourceToken, SystemClock.elapsedRealtime(), BaiduNavigation::clearCarWith)
@@ -65,6 +66,8 @@ internal object CarWithNavigation {
             if (HyperCarRepo.xiaomiInstrumentMapSelected)
                 BaiduNavigation.carWithTurn(state.liveGatewayTurn(now), now)
             if (cue == null) return@publish null
+            if (cue.state == 1 && update.third == null && HyperCarRepo.systemCarLifeLinkAllowed)
+                retryRoute = state.linkRetryCandidate(now)
             // A transport reset retires discovery. Only a current, live navigation event
             // may re-arm it. The observer keeps its own cadence and verifies access off-thread.
             if (cue.state == 1 && update.third == null && HyperCarRepo.xiaomiInstrumentMapSelected)
@@ -72,6 +75,12 @@ internal object CarWithNavigation {
             if (now < nextLogAt) return@publish null
             nextLogAt = now + 10_000
             cue
+        }
+        retryRoute?.let { route ->
+            AmapLinkProbe.onSystemGuidance {
+                HyperCarRepo.systemCarLifeLinkAllowed &&
+                    state.claimLinkRetry(sourceToken, route, SystemClock.elapsedRealtime())
+            }
         }
         transition?.let { HyperCarRepo.log("HUD: CarWith route=${it.name.lowercase()}") }
         loggedCue?.let { cue ->
@@ -113,9 +122,10 @@ internal object CarWithNavigation {
             // must not read or seed the background phone AMap matcher.
             state.gatewaySnapshot(now)
         } else if (projectedHud) {
-            return state.projectedHudSnapshot(now, sample, binding.amapWindow(carPlus), continuity, carPlus) {
+            return state.projectedHudSnapshot(now, sample, binding.amapWindow(carPlus), continuity, carPlus,
+                current = { binding == null || CarWithInstrumentMap.isCurrentForHud(binding) }) {
                 HyperCarRepo.log(it)
-            }?.withCurrentHudProof { binding == null || CarWithInstrumentMap.isCurrentForHud(binding) }
+            }
         } else if (forHud && HyperCarRepo.systemCarLifeBmwHudTripAllowed) {
             state.systemHudSnapshot(now, AmapLinkNavigation.systemHudTrip(now)) { HyperCarRepo.log(it) }
         } else if (carPlus) {

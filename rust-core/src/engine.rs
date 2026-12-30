@@ -167,6 +167,8 @@ pub struct EngineConfig {
     #[serde(default)]
     pub system_carlife_source: bool,
     #[serde(default)]
+    pub samsung_carlife_diagnostics: bool,
+    #[serde(default)]
     pub xiaomi_carwith: bool,
     #[serde(default)]
     pub system_carlife_call_audio: bool,
@@ -1061,6 +1063,11 @@ pub async fn run_engine(
         }
     }
     merge_auxiliary_teardown(&mut teardown, &remaining_auxiliary);
+    if cfg.head_unit_profile == "bmw_id6" {
+        let queued = |kind| teardown.iter().any(|s| s.get("type").and_then(crate::bplist::Value::as_int) == Some(kind));
+        emit_log(&format!("SESSION-CLOSE: ID6 RTSP#{} graceful={} controlClosed={} teardown110={} teardown111={} mediaType={final_audio_type:?}",
+            close_control.trace_id(), shutdown.graceful(), close_control.is_closed(), queued(110), queued(111)));
+    }
     if shutdown.graceful() && cfg.head_unit_profile == "audi_mib3" {
         airplay::release_resources_before_teardown(&close_control).await;
     }
