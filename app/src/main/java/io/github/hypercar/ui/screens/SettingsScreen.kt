@@ -172,6 +172,7 @@ fun SettingsScreen(
                         CarSourceSection(startup, onRefreshSetup, connected = linkConnected,
                             title = stringResource(R.string.phone_projection_source), compact = true)
                         AudioSection()
+                        PhoneModelSection()
                         ResolutionSection()
                         BitrateSection()
                         ScreenResourceSection()

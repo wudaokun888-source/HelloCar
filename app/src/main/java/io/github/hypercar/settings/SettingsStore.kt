@@ -93,6 +93,9 @@ object SettingsStore {
     private const val KEY_WIDTH = "video_width"
     private const val KEY_HEIGHT = "video_height"
     private const val KEY_FPS = "video_fps"
+
+    /** 机型档案 id：已按该档案套过推荐档位，之后不再自动覆盖用户选择。 */
+    private const val KEY_DEVICE_PROFILE = "applied_phone_profile"
     private const val KEY_KEEP_ALIVE_STATS = "keep_alive_stats"
     private const val KEY_DEBUG_LOG = "debug_log_enabled"
     private const val KEY_STABLE_DEVICE_ID = "stable_device_id"
@@ -524,6 +527,38 @@ object SettingsStore {
     var videoFps: Int
         get() = p().getInt(KEY_FPS, VideoEncodingPlan.DEFAULT_FPS)
         set(v) = p().edit().putInt(KEY_FPS, v.coerceIn(20, 60)).apply()
+
+    /**
+     * 机型适配：首次启动按 [PhoneModelSupport] 的档案套推荐档位。
+     *
+     * 只在用户**没动过**对应设置（对应键不存在）时写入，避免升级覆盖用户的手动选择；
+     * 已记录档位的设备不再重复套用，所以用户在设置页改成别的档位后不会被拉回推荐值。
+     */
+    internal fun applyDeviceProfileOnce(manufacturer: String, model: String): PhoneModelProfile {
+        val profile = PhoneModelSupport.resolve(manufacturer, model)
+        if (p().contains(KEY_DEVICE_PROFILE)) return profile
+        val editor = p().edit()
+        if (profile.tier == PhoneSupportTier.OPTIMIZED) {
+            if (!p().contains(KEY_BITRATE_PRESET)) editor.putInt(KEY_BITRATE_PRESET, profile.recommendedBitratePreset)
+            if (!p().contains(KEY_FPS)) editor.putInt(KEY_FPS, profile.recommendedFps)
+        }
+        editor.putString(KEY_DEVICE_PROFILE, profile.id).apply()
+        return profile
+    }
+
+    /** 设置页「套用推荐设置」：显式覆盖当前档位（手动操作，不受上面的防覆盖限制）。 */
+    internal fun applyDeviceProfile(profile: PhoneModelProfile) {
+        val editor = p().edit().putString(KEY_DEVICE_PROFILE, profile.id)
+        if (profile.tier == PhoneSupportTier.OPTIMIZED) {
+            editor.putInt(KEY_BITRATE_PRESET, profile.recommendedBitratePreset)
+            editor.putInt(KEY_FPS, profile.recommendedFps)
+        }
+        editor.apply()
+    }
+
+    /** 当前已记录的机型档案 id，未套用时为 null。 */
+    val appliedDeviceProfileId: String?
+        get() = p().getString(KEY_DEVICE_PROFILE, null)
 
     internal var projectionTarget: ProjectionTarget
         get() {

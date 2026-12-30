@@ -294,6 +294,24 @@ object AppPermissions {
                 "com.coloros.safecenter",
                 "com.coloros.safecenter.permission.startup.StartupAppListActivity",
             ),
+            // 三星 One UI：没有"自启动"概念，等价项是「电池 → 后台使用限制」与「内存 → 休眠应用」
+            ComponentName(
+                "com.samsung.android.lool",
+                "com.samsung.android.sm.ui.battery.BatteryActivity",
+            ),
+            ComponentName(
+                "com.samsung.android.lool",
+                "com.samsung.android.sm.ui.ram.RamActivity",
+            ),
+            // 三星旧机型（Smart Manager 独立包名）
+            ComponentName(
+                "com.samsung.android.sm",
+                "com.samsung.android.sm.ui.battery.BatteryActivity",
+            ),
+            ComponentName(
+                "com.samsung.android.sm",
+                "com.samsung.android.sm.ui.ram.RamActivity",
+            ),
         )
         for (component in candidates) {
             val ok = runCatching {

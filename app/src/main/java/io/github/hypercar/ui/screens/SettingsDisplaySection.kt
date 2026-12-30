@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -36,6 +37,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -77,6 +79,144 @@ import io.github.hypercar.ui.theme.TextSecondary
  */
 private val FpsOptions = listOf(30, 60)
 
+
+/* ---------- 机型适配 ---------- */
+
+private fun profileLabelRes(id: String): Int = when (id) {
+    "galaxy_s26_ultra" -> R.string.phone_model_s26_ultra
+    "galaxy_s26_plus" -> R.string.phone_model_s26_plus
+    "galaxy_s26" -> R.string.phone_model_s26
+    "samsung_one_ui" -> R.string.phone_model_samsung_one_ui
+    else -> R.string.phone_model_generic
+}
+
+/**
+ * 机型适配：把 [io.github.hypercar.settings.PhoneModelSupport] 的结论摆到设置页。
+ *
+ * 为什么要给用户看：面板参数（尺寸/刷新率/ppi）只有厂商规格表里才有，用户没法自己
+ * 判断"我这台该给多少码率、能不能上 60 fps"。这里直接把识别结果、推荐档位和当前
+ * 是否已对齐一次讲清，避免他去猜三个滑档的区别。
+ */
+@Composable
+internal fun PhoneModelSection() {
+    val version = SettingsRevision.value
+    val profile = remember(version) {
+        io.github.hypercar.settings.PhoneModelSupport.resolve(
+            android.os.Build.MANUFACTURER, android.os.Build.MODEL,
+        )
+    }
+    var applied by rememberSaveable { mutableStateOf(false) }
+    val preset = remember(version, applied) { SettingsStore.videoBitratePreset }
+    val fps = remember(version, applied) { SettingsStore.videoFps }
+    val optimized = profile.tier == io.github.hypercar.settings.PhoneSupportTier.OPTIMIZED
+    val matched = optimized &&
+        preset == profile.recommendedBitratePreset && fps == profile.recommendedFps
+    val bitrateLabel = stringResource(
+        when (profile.recommendedBitratePreset) {
+            2 -> R.string.phone_bitrate_ultra
+            1 -> R.string.phone_bitrate_high
+            else -> R.string.phone_bitrate_standard
+        },
+    )
+    val tierLabel = stringResource(
+        when (profile.tier) {
+            io.github.hypercar.settings.PhoneSupportTier.OPTIMIZED -> R.string.phone_model_tier_optimized
+            io.github.hypercar.settings.PhoneSupportTier.SERIES -> R.string.phone_model_tier_series
+            else -> R.string.phone_model_tier_generic
+        },
+    )
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SectionLabel(text = stringResource(R.string.phone_model_support))
+        GlassPanel(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = stringResource(profileLabelRes(profile.id)),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = tierLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (optimized) ElectricCyan else TextSecondary,
+                    maxLines = 1,
+                )
+            }
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = profile.panel?.let { "${it.width}×${it.height} · ${it.maxFps} Hz · ${it.densityDpi} ppi" }
+                    ?: stringResource(R.string.phone_model_panel_unknown),
+                style = MaterialTheme.typography.bodySmall,
+                color = TextSecondary,
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            HorizontalDivider(color = StrokeGlass.copy(alpha = 0.5f))
+            PhoneModelRow(
+                label = stringResource(R.string.phone_model_detected),
+                value = "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}",
+            )
+            if (optimized) {
+                PhoneModelRow(
+                    label = stringResource(R.string.phone_model_recommended),
+                    value = "${fpsLabel(profile.recommendedFps)} · $bitrateLabel",
+                )
+            }
+            Spacer(modifier = Modifier.height(10.dp))
+            if (optimized) {
+                CapsuleButton(
+                    text = stringResource(
+                        if (matched || applied) R.string.phone_model_applied else R.string.phone_model_apply,
+                    ),
+                    enabled = !(matched || applied),
+                    onClick = {
+                        SettingsStore.applyDeviceProfile(profile)
+                        applied = true
+                        SettingsRevision.bump()
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(44.dp),
+                )
+            } else {
+                Text(
+                    text = stringResource(R.string.phone_model_generic_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextSecondary,
+                )
+            }
+        }
+    }
+}
+
+private fun fpsLabel(fps: Int): String = "$fps fps"
+
+@Composable
+private fun PhoneModelRow(label: String, value: String) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodySmall,
+            color = TextSecondary,
+            maxLines = 1,
+        )
+        Spacer(modifier = Modifier.weight(1f))
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodySmall,
+            color = TextPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
 
 /* ---------- 分辨率 / 帧率 ---------- */
 
