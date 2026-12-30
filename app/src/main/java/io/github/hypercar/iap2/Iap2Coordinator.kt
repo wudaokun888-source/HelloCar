@@ -206,6 +206,7 @@ class Iap2Coordinator(
     /** 车机此刻是否在范围内（蓝牙链路已连上，或手机正连着它的 Wi-Fi）。 */
     private val carPresent: (String) -> Boolean,
     private val onMfiResult: (Long, Boolean, () -> Boolean) -> Unit = { _, _, _ -> },
+    private val silentAttempt: () -> Long? = { null },
 ) {
 
     private val appContext = context.applicationContext
@@ -280,8 +281,9 @@ class Iap2Coordinator(
                              since: Long, ctrlReady: Boolean, targetAclOnline: (() -> Boolean?)?,
                              id6TargetCurrent: (() -> Boolean)?,
                              firstDetectCurrent: (() -> Boolean)?,
+                             reconnect: BmwCaffProbe.ReconnectCheck? = null,
                              valid: () -> Boolean) {
-        bluetooth?.pollBmwProbe(probe, device, since, ctrlReady, targetAclOnline, id6TargetCurrent, firstDetectCurrent, valid)
+        bluetooth?.pollBmwProbe(probe, device, since, ctrlReady, targetAclOnline, id6TargetCurrent, firstDetectCurrent, reconnect, valid)
     }
 
     fun pauseSessions(closeCurrent: Boolean = true) {
@@ -317,6 +319,7 @@ class Iap2Coordinator(
                     profile = profile,
                     canStartSession = canStartSession,
                     sessionInFlight = sessionInFlight,
+                    silentAttempt = silentAttempt,
                     log = log,
                     onEndpoint = { proposed -> endpointCallback?.invoke(proposed) == true },
                     onInboundSession = onInboundSession,

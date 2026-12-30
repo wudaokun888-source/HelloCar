@@ -171,6 +171,14 @@ object SettingsStore {
         get() = p().getBoolean(KEY_AUTO_CONNECT, true)
         set(v) = p().edit().putBoolean(KEY_AUTO_CONNECT, v).apply()
 
+    /** 仅新收到的桌面启动请求读取此开关，不改变当前会话的配对方式。 */
+    internal var silentLaunch: Boolean
+        get() = p().getBoolean("silent_launch", false)
+        set(value) {
+            p().edit().putBoolean("silent_launch", value).apply()
+            SettingsRevision.bump()
+        }
+
     internal fun compatibilityCaffEnabled(mac: String?): Boolean =
         io.github.hypercar.session.PairingEvidence.receiverKey(mac)?.let {
             p().getBoolean(KEY_COMPATIBILITY_CAFF + it, false)
@@ -591,6 +599,10 @@ object SettingsStore {
         p().getBoolean(io.github.hypercar.session.CarLifeSourcePolicy.carPlusCallKey(profile), true)
     internal fun setCarPlusCallAudio(profile: String, enabled: Boolean) =
         p().edit().putBoolean(io.github.hypercar.session.CarLifeSourcePolicy.carPlusCallKey(profile), enabled).apply()
+
+    internal fun carPlusWechat(profile: String) = p().getBoolean("carplus_wechat_$profile", false)
+    internal fun setCarPlusWechat(profile: String, enabled: Boolean) =
+        p().edit().putBoolean("carplus_wechat_$profile", enabled).apply()
 
     internal fun xiaomiCallAudio(profile: String) =
         p().getBoolean(io.github.hypercar.session.CarLifeSourcePolicy.xiaomiCallKey(profile), true)
