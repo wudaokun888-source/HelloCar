@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
@@ -106,9 +107,8 @@ internal fun PhoneModelSection() {
             android.os.Build.MANUFACTURER, android.os.Build.MODEL,
         )
     }
-    var applied by rememberSaveable { mutableStateOf(false) }
-    val preset = remember(version, applied) { SettingsStore.videoBitratePreset }
-    val fps = remember(version, applied) { SettingsStore.videoFps }
+    val preset = remember(version) { SettingsStore.videoBitratePreset }
+    val fps = remember(version) { SettingsStore.videoFps }
     val optimized = profile.tier == io.github.hypercar.settings.PhoneSupportTier.OPTIMIZED
     val matched = optimized &&
         preset == profile.recommendedBitratePreset && fps == profile.recommendedFps
@@ -166,15 +166,32 @@ internal fun PhoneModelSection() {
                 )
             }
             Spacer(modifier = Modifier.height(10.dp))
-            if (optimized) {
+            if (optimized && matched) {
+                // 已经是推荐档位时显示状态行，而不是留一个灰掉的按钮（禁用态文字几乎看不清）。
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(44.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "\u2713",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = ElectricCyan,
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = stringResource(R.string.phone_model_applied),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = TextSecondary,
+                    )
+                }
+            } else if (optimized) {
                 CapsuleButton(
-                    text = stringResource(
-                        if (matched || applied) R.string.phone_model_applied else R.string.phone_model_apply,
-                    ),
-                    enabled = !(matched || applied),
+                    text = stringResource(R.string.phone_model_apply),
                     onClick = {
                         SettingsStore.applyDeviceProfile(profile)
-                        applied = true
                         SettingsRevision.bump()
                     },
                     modifier = Modifier
@@ -226,7 +243,8 @@ private fun PhoneModelRow(label: String, value: String) {
 internal fun ResolutionSection() {
     var widthText by rememberSaveable { mutableStateOf(SettingsStore.videoWidth.toString()) }
     var heightText by rememberSaveable { mutableStateOf(SettingsStore.videoHeight.toString()) }
-    var fps by rememberSaveable { mutableStateOf(SettingsStore.videoFps) }
+    val fpsRevision = SettingsRevision.value
+    val fps = remember(fpsRevision) { SettingsStore.videoFps }
     var videoCodec by rememberSaveable { mutableStateOf(SettingsStore.videoCodec) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SectionLabel(text = stringResource(R.string.phone_resolution_and_frame_rate))
@@ -280,8 +298,8 @@ internal fun ResolutionSection() {
             }
             Spacer(modifier = Modifier.height(12.dp))
             FpsSegment(fps) { selected ->
-                fps = selected
                 SettingsStore.videoFps = selected
+                SettingsRevision.bump()
             }
             Spacer(modifier = Modifier.height(12.dp))
             AdaptiveChoiceGroup(
@@ -315,7 +333,10 @@ private fun FpsSegment(fps: Int, onFpsChanged: (Int) -> Unit) {
  */
 @Composable
 internal fun BitrateSection() {
-    var preset by rememberSaveable { mutableStateOf(SettingsStore.videoBitratePreset) }
+    // 机型卡片「套用推荐设置」会跨区块改档位：旧写法用 rememberSaveable 只在首次组合取值，
+    // 套用后本区块仍显示旧档位（1.0.0.52 真机复现），改为跟随 SettingsRevision 重读。
+    val revision = SettingsRevision.value
+    val preset = remember(revision) { SettingsStore.videoBitratePreset }
     GlassPanel(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp)) {
         AdaptiveChoiceGroup(
             title = stringResource(R.string.phone_bitrate),
@@ -327,8 +348,8 @@ internal fun BitrateSection() {
             ),
             selected = preset,
             onSelect = {
-                preset = it
                 SettingsStore.videoBitratePreset = it
+                SettingsRevision.bump()
             },
         )
     }
