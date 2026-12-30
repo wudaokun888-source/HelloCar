@@ -36,8 +36,19 @@ class PhoneModelSupportTest {
     }
 
     @Test
-    fun unknownBrandKeepsGenericPreset() {
+    fun xiaomi14ResolvesAsOptimized() {
         val profile = PhoneModelSupport.resolve("Xiaomi", "23127PN0CC")
+        assertEquals("xiaomi_14", profile.id)
+        assertEquals(PhoneSupportTier.OPTIMIZED, profile.tier)
+        assertEquals(1200, profile.panel?.width)
+        assertEquals(2670, profile.panel?.height)
+        assertEquals(460, profile.panel?.densityDpi)
+        assertEquals("xiaomi_14", PhoneModelSupport.resolve("Xiaomi", "23127PN0CG").id)
+    }
+
+    @Test
+    fun unknownBrandKeepsGenericPreset() {
+        val profile = PhoneModelSupport.resolve("OnePlus", "PKR110")
         assertEquals("generic", profile.id)
         assertEquals(PhoneSupportTier.GENERIC, profile.tier)
         assertEquals(0, profile.recommendedBitratePreset)
@@ -55,7 +66,7 @@ class PhoneModelSupportTest {
     @Test
     fun optimizedModelsCoverRegionalVariants() {
         assertEquals(
-            listOf("SM-S948", "SM-S947", "SM-S942"),
+            listOf("SM-S948", "SM-S947", "SM-S942", "23127PN0"),
             PhoneModelSupport.optimizedModels,
         )
     }

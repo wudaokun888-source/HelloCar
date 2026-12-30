@@ -380,6 +380,7 @@
     <string name="phone_model_s26_plus">"Galaxy S26+"</string>
     <string name="phone_model_s26">"Galaxy S26"</string>
     <string name="phone_model_samsung_one_ui">"三星 One UI 机型"</string>
+    <string name="phone_model_xiaomi_14">"Xiaomi 14"</string>
     <string name="phone_model_generic">"未收录机型"</string>
     <string name="phone_model_panel_unknown">"未收录该机型面板参数，沿用通用编码预设。"</string>
     <string name="phone_model_detected">"识别机型"</string>

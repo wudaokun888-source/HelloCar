@@ -380,6 +380,7 @@
     <string name="phone_model_s26_plus">"Galaxy S26+"</string>
     <string name="phone_model_s26">"Galaxy S26"</string>
     <string name="phone_model_samsung_one_ui">"Samsung One UI phone"</string>
+    <string name="phone_model_xiaomi_14">"Xiaomi 14"</string>
     <string name="phone_model_generic">"Unlisted phone"</string>
     <string name="phone_model_panel_unknown">"Panel details not listed; using generic encoding presets."</string>
     <string name="phone_model_detected">"Detected"</string>

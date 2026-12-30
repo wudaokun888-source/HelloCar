@@ -69,6 +69,7 @@ internal object PhoneModelSupport {
      * - Galaxy S26+（SM-S9470/SM-S947B…）：6.7" 3120×1440 120Hz ≈513ppi
      * - Galaxy S26（SM-S9420/SM-S942B…）：6.3" 2340×1080 120Hz ≈411ppi
      * 三款均为第五代骁龙 8 至尊版（for Galaxy）+ Android 16 / One UI 8.5。
+     * 另收录 Xiaomi 14（23127PN0CC/CG…）：6.36" 1200×2670 120Hz 460ppi（小米官网规格页 / DXOMARK）。
      */
     private val PROFILES: List<PhoneModelProfile> = listOf(
         PhoneModelProfile(
@@ -94,6 +95,15 @@ internal object PhoneModelSupport {
             manufacturer = "samsung",
             modelPrefixes = listOf("SM-S942"),
             panel = PhonePanel(2340, 1080, 411, 120),
+            recommendedBitratePreset = 1,
+            recommendedFps = 60,
+            tier = PhoneSupportTier.OPTIMIZED,
+        ),
+        PhoneModelProfile(
+            id = "xiaomi_14",
+            manufacturer = "Xiaomi",
+            modelPrefixes = listOf("23127PN0"),
+            panel = PhonePanel(1200, 2670, 460, 120),
             recommendedBitratePreset = 1,
             recommendedFps = 60,
             tier = PhoneSupportTier.OPTIMIZED,

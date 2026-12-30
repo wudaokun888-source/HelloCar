@@ -87,6 +87,7 @@ private fun profileLabelRes(id: String): Int = when (id) {
     "galaxy_s26_plus" -> R.string.phone_model_s26_plus
     "galaxy_s26" -> R.string.phone_model_s26
     "samsung_one_ui" -> R.string.phone_model_samsung_one_ui
+    "xiaomi_14" -> R.string.phone_model_xiaomi_14
     else -> R.string.phone_model_generic
 }
 
