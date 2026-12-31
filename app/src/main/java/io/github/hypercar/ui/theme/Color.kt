@@ -75,7 +75,9 @@ val LightAppPalette = AppPalette(
     accent = Color(0xFF007AFF),
     secondary = Color(0xFF30B0C7),
     success = Color(0xFF34C759),
-    warning = Color(0xFFFF9F0A),
+    // 浅底上的琥珀色用 Apple「可访问橙」深色变体：#FF9F0A 在白卡上只有 2.06:1，
+    // 作状态字/图标读不清；#C93400 提到 5.28:1，仍是系统橙的同一色相。
+    warning = Color(0xFFC93400),
     error = Color(0xFFFF3B30),
     text = Color(0xFF1C1C1E),
     secondaryText = Color(0xFF8A8A8E),
@@ -98,7 +100,7 @@ val DawnAppPalette = AppPalette(
     accent = Color(0xFF0071E3),
     secondary = Color(0xFF5AC8FA),
     success = Color(0xFF34C759),
-    warning = Color(0xFFFF9500),
+    warning = Color(0xFFB25000),
     error = Color(0xFFFF3B30),
     text = Color(0xFF0B1B2E),
     secondaryText = Color(0xFF5C6C82),
