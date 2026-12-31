@@ -44,6 +44,8 @@
     <string name="status_perm_mic">Allow microphone access</string>
     <string name="status_perm_phone">Allow phone state access</string>
     <string name="status_system">Follow system</string>
+    <string name="status_dawn">Dawn Blue</string>
+    <string name="status_obsidian">Obsidian</string>
     <string name="status_light">Light</string>
     <string name="status_dark">Dark</string>
     <string name="status_smooth">Smooth</string>

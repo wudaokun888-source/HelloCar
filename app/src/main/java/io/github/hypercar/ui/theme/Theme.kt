@@ -13,6 +13,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -58,8 +59,8 @@ data class GlassSpecs(
  * 另一端收敛到中性色，避免「电竞味」的霓虹对撞。
  */
 private fun gradientsFor(p: AppPalette) = GradientSpecs(
-    // 工业风：不使用渐变，全部拍成纯色，避免任何「玻璃/霓虹」观感
-    accent = Brush.linearGradient(listOf(p.accent, p.accent)),
+    // 苹果式斜向渐变：主色只在一头出现，另一头收敛到中性色
+    accent = Brush.linearGradient(listOf(p.accent, p.accent.copy(alpha = 0.82f))),
     heroIdle = Brush.linearGradient(listOf(p.panel, p.panel)),
     heroNegotiating = Brush.linearGradient(listOf(p.panel, p.panel)),
     heroConnected = Brush.linearGradient(listOf(p.panel, p.panel)),
@@ -69,11 +70,11 @@ private fun gradientsFor(p: AppPalette) = GradientSpecs(
 
 private fun glassFor(p: AppPalette) = GlassSpecs(
     panelTint = p.panel,
-    strokeColor = p.outline,
-    strokeWidth = 0.dp,
+    strokeColor = p.glassStroke,
+    strokeWidth = 0.7.dp,
     glowColor = p.accent,
     scrimColor = p.scrim,
-    cornerRadius = 20.dp,
+    cornerRadius = 22.dp,
 )
 
 val LocalGradients = staticCompositionLocalOf { gradientsFor(DarkAppPalette) }
@@ -85,9 +86,15 @@ fun HelloCarTheme(
     content: @Composable () -> Unit,
 ) {
     val dark = mode.isDark(isSystemInDarkTheme())
-    val p = if (dark) DarkAppPalette else LightAppPalette
-    val gradients = remember(dark) { gradientsFor(p) }
-    val glass = remember(dark) { glassFor(p) }
+    val p = when (mode) {
+        AppThemeMode.Light -> LightAppPalette
+        AppThemeMode.Dark -> DarkAppPalette
+        AppThemeMode.Dawn -> DawnAppPalette
+        AppThemeMode.Obsidian -> ObsidianAppPalette
+        AppThemeMode.System -> if (isSystemInDarkTheme()) DarkAppPalette else LightAppPalette
+    }
+    val gradients = remember(p) { gradientsFor(p) }
+    val glass = remember(p) { glassFor(p) }
     val base = if (dark) darkColorScheme() else lightColorScheme()
     val colorScheme = base.copy(
         primary = p.accent,
@@ -135,13 +142,31 @@ fun HelloCarTheme(
 }
 
 /**
- * 背景：哑光纯色底 + 6dp 刻度网格 + 顶部一条琥珀刻度线，
- * 用工程网格替代原来的色雾渐变，与玻璃拟态彻底切割。
+ * 背景：底色 + 两团低饱和大色斑，整体过一层模糊，
+ * 面板半透明后透上来就是苹果那种「毛玻璃背后有颜色在呼吸」的观感。
  */
 @Composable
 fun HelloCarBackground(modifier: Modifier = Modifier) {
     val p = LocalAppPalette.current
-    Canvas(modifier = modifier.fillMaxSize()) {
+    Canvas(modifier = modifier.fillMaxSize().blur(70.dp)) {
         drawRect(p.background)
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(p.glowPrimary, Color.Transparent),
+                center = Offset(size.width * 0.16f, size.height * 0.06f),
+                radius = size.width * 0.95f,
+            ),
+            radius = size.width * 0.95f,
+            center = Offset(size.width * 0.16f, size.height * 0.06f),
+        )
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(p.glowSecondary, Color.Transparent),
+                center = Offset(size.width * 0.92f, size.height * 0.42f),
+                radius = size.width * 0.8f,
+            ),
+            radius = size.width * 0.8f,
+            center = Offset(size.width * 0.92f, size.height * 0.42f),
+        )
     }
 }

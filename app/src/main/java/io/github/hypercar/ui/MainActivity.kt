@@ -13,16 +13,24 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.Crossfade
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -61,6 +69,7 @@ import androidx.lifecycle.withResumed
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
@@ -349,25 +358,6 @@ private fun MainContent(projectionHomeRequest: Int, onStart: () -> Unit, systemP
     }
     val projectionBusy = currentLink is LinkState.Connected || currentLink is LinkState.Negotiating ||
         currentLink is LinkState.Stopping
-    var tabIndex by rememberSaveable { mutableIntStateOf(0) }
-    val tabStateHolder = rememberSaveableStateHolder()
-    var settingsVisit by rememberSaveable { mutableIntStateOf(0) }
-    fun tabKey(tab: AppTab) = if (tab == AppTab.Settings) "${tab.name}-$settingsVisit" else tab.name
-    fun selectTab(next: Int) {
-        if (next == tabIndex) return
-        if (tabIndex == AppTab.Settings.ordinal) tabStateHolder.removeState(tabKey(AppTab.Settings))
-        // Crossfade can still have the previous settings page mounted on a quick return.
-        // Give a new visit its own composition while retaining it across rotation.
-        if (next == AppTab.Settings.ordinal) settingsVisit++
-        tabIndex = next
-    }
-    LaunchedEffect(projectionHomeRequest) {
-        if (projectionHomeRequest > 0) selectTab(AppTab.Home.ordinal)
-    }
-    val tabs = AppTab.entries
-    val current = tabs[tabIndex.coerceIn(tabs.indices)]
-    SideEffect { onHomeTab(current == AppTab.Home) }
-
     // 权限快照：permVersion 变更即重算（申请结果回来后、或从系统设置返回时）
     var permVersion by remember { mutableIntStateOf(0) }
     var resumedOnce by remember { mutableStateOf(false) }
@@ -435,111 +425,153 @@ private fun MainContent(projectionHomeRequest: Int, onStart: () -> Unit, systemP
 
     UpdateDialogs()
 
-    val homeTitle = stringResource(AppTab.Home.title)
-    val settingsTitle = stringResource(AppTab.Settings.title)
-    val diagnosticsTitle = stringResource(AppTab.Diagnostics.title)
-    val aboutTitle = stringResource(AppTab.About.title)
-    val navItems = remember(homeTitle, settingsTitle, diagnosticsTitle, aboutTitle) {
-        listOf(
-            LiquidGlassNavItem(label = homeTitle, icon = AppTab.Home.icon),
-            LiquidGlassNavItem(label = settingsTitle, icon = AppTab.Settings.icon),
-            LiquidGlassNavItem(label = diagnosticsTitle, icon = AppTab.Diagnostics.icon),
-            LiquidGlassNavItem(label = aboutTitle, icon = AppTab.About.icon),
-        )
+    // V4「Pilot」外壳：取消底部 Tab。首页是一屏仪表盘，所有二级页收进设置抽屉。
+    var openSheet by rememberSaveable { mutableStateOf<String?>(null) }
+    var diagnosticsOpen by rememberSaveable { mutableStateOf(false) }
+    var aboutOpen by rememberSaveable { mutableStateOf(false) }
+    val session by HelloCarRepo.snapshots.collectAsStateWithLifecycle()
+
+    LaunchedEffect(projectionHomeRequest) {
+        if (projectionHomeRequest > 0) {
+            openSheet = null
+            diagnosticsOpen = false
+            aboutOpen = false
+        }
     }
-    val backdropLayer = rememberGraphicsLayer()
-    var backdropOriginInRoot by remember { mutableStateOf(Offset.Zero) }
-    val navBarClearance = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 76.dp
+    SideEffect { onHomeTab(openSheet == null) }
+
+    val selectionForHeader = remember(SettingsRevision.value) { HeadUnitProfiles.selection() }
+    val headerProfile = selectionForHeader.displayLabel(context)
+    val headerBadge = (selectionForHeader.profile ?: selectionForHeader.lockedProfile)?.badgeKey.orEmpty()
+    val palette = io.github.hypercar.ui.theme.LocalAppPalette.current
+    val statusWord: String
+    val statusColor: androidx.compose.ui.graphics.Color
+    when (val link = currentLink) {
+        is LinkState.Connected -> {
+            statusWord = link.carName.takeIf { it.isNotBlank() } ?: stringResource(R.string.phone_connected)
+            statusColor = palette.success
+        }
+        is LinkState.Negotiating -> {
+            statusWord = stringResource(if (link.mfiRejected) R.string.phone_mfi_failed else R.string.phone_negotiating)
+            statusColor = palette.accent
+        }
+        is LinkState.Failed -> {
+            statusWord = stringResource(R.string.phone_connection_failed)
+            statusColor = palette.error
+        }
+        is LinkState.Stopping -> {
+            statusWord = stringResource(R.string.phone_disconnecting_status)
+            statusColor = palette.warning
+        }
+        is LinkState.Idle -> {
+            statusWord = stringResource(R.string.phone_standby)
+            statusColor = palette.secondaryText
+        }
+    }
+    fun openPage(page: io.github.hypercar.ui.v4.PilotPage) { openSheet = page.name }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .onGloballyPositioned { coords -> backdropOriginInRoot = coords.positionInRoot() }
-                .drawWithContent {
-                    backdropLayer.record { this@drawWithContent.drawContent() }
-                    drawLayer(backdropLayer)
-                },
-        ) {
-            HelloCarBackground()
-            GlassLighting {
-                CompositionLocalProvider(LocalFloatingNavBarClearance provides navBarClearance) {
-                    Scaffold(
-                        containerColor = Color.Transparent,
-                        contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal),
-                        topBar = { StatusStrip(link = currentLink) },
-                    ) { innerPadding ->
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(innerPadding),
-                        ) {
-                            Crossfade(
-                                targetState = current,
-                                animationSpec = tween(300),
-                                label = "tab-crossfade",
-                            ) { tab ->
-                                tabStateHolder.SaveableStateProvider(tabKey(tab)) {
-                                    when (tab) {
-                                        AppTab.Home -> if (showingBrowser) {
-                                            io.github.hypercar.webcast.BrowserHome(browser)
-                                        } else if (showingYadea) {
-                                            io.github.hypercar.ui.screens.YadeaHomeScreen(startup, yadea)
-                                        } else CarHomeTab(
-                                            startup = startup,
-                                            onRefreshSetup = { permVersion++ },
-                                            onStart = onStart,
-                                            systemPrompt = systemPrompt,
-                                            onRequestDegradedPermission = {
-                                                permissionLauncher.launch(HelloCarRepo.degradedPermissionsToRequest())
-                                            },
-                                            permissions = permissions,
-                                            locationServiceOn = locationServiceOn,
-                                            onRequestPermission = { requestGroup(it) },
-                                            onRequestAllPermissions = {
-                                                val all = AppPermissions.missingForPermissionSetup(context, startup.source == "car_ui")
-                                                if (all.isNotEmpty()) permissionLauncher.launch(all)
-                                            },
-                                            onOpenOverlay = { AppPermissions.openOverlaySettings(context) },
-                                            onBatteryOptimization = {
-                                                AppPermissions.requestIgnoreBatteryOptimizations(context)
-                                            },
-                                            onAutostart = {
-                                                if (!AppPermissions.openAutostartSettings(context)) {
-                                                    AppPermissions.openAppDetails(context)
-                                                }
-                                            },
-                                            onOpenShizukuSettings = { selectTab(AppTab.Settings.ordinal) },
-                                        )
-
-                                        AppTab.Settings -> SettingsScreen(
-                                            startup = startup,
-                                            onRefreshSetup = { permVersion++ },
-                                            linkConnected = projectionBusy,
-                                        )
-
-                                        AppTab.Diagnostics -> DiagnosticsTab()
-
-                                        AppTab.About -> AboutScreen()
-                                    }
-                                }
-                            }
-                        }
+        HelloCarBackground()
+        CompositionLocalProvider(LocalFloatingNavBarClearance provides 12.dp) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .windowInsetsPadding(WindowInsets.statusBars)
+                    .windowInsetsPadding(WindowInsets.navigationBars),
+            ) {
+                io.github.hypercar.ui.v4.PilotTopBar(
+                    profileLabel = headerProfile,
+                    badgeKey = headerBadge,
+                    statusWord = statusWord,
+                    statusColor = statusColor,
+                    onOpenProfile = { openPage(io.github.hypercar.ui.v4.PilotPage.Car) },
+                    onOpenSettings = { openPage(io.github.hypercar.ui.v4.PilotPage.Root) },
+                )
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    when {
+                        showingBrowser -> io.github.hypercar.webcast.BrowserHome(browser)
+                        showingYadea -> io.github.hypercar.ui.screens.YadeaHomeScreen(startup, yadea)
+                        else -> CarHomeTab(
+                            startup = startup,
+                            onRefreshSetup = { permVersion++ },
+                            onStart = onStart,
+                            systemPrompt = systemPrompt,
+                            onRequestDegradedPermission = {
+                                permissionLauncher.launch(HelloCarRepo.degradedPermissionsToRequest())
+                            },
+                            permissions = permissions,
+                            locationServiceOn = locationServiceOn,
+                            onRequestPermission = { requestGroup(it) },
+                            onRequestAllPermissions = {
+                                val all = AppPermissions.missingForPermissionSetup(context, startup.source == "car_ui")
+                                if (all.isNotEmpty()) permissionLauncher.launch(all)
+                            },
+                            onOpenOverlay = { AppPermissions.openOverlaySettings(context) },
+                            onBatteryOptimization = { AppPermissions.requestIgnoreBatteryOptimizations(context) },
+                            onAutostart = {
+                                if (!AppPermissions.openAutostartSettings(context)) AppPermissions.openAppDetails(context)
+                            },
+                            onOpenShizukuSettings = { openPage(io.github.hypercar.ui.v4.PilotPage.Permissions) },
+                            onOpenPage = ::openPage,
+                        )
                     }
                 }
             }
         }
-        LiquidGlassNavBar(
-            items = navItems,
-            selectedIndex = tabIndex,
-            onSelect = ::selectTab,
-            backdropLayer = backdropLayer,
-            backdropOriginInRoot = backdropOriginInRoot,
-            projectionBusy = projectionBusy,
-            modifier = Modifier.align(Alignment.BottomCenter),
-        )
+
+        val sheetPage = openSheet?.let { name ->
+            io.github.hypercar.ui.v4.PilotPage.entries.firstOrNull { it.name == name }
+        }
+        if (sheetPage != null) {
+            io.github.hypercar.ui.v4.PilotSettingsSheet(
+                startup = startup,
+                snapshot = session,
+                permissions = permissions,
+                linkConnected = projectionBusy,
+                initialPage = sheetPage,
+                onRefreshSetup = { permVersion++ },
+                onStop = { HelloCarRepo.disconnect(session.connectionAttemptId) },
+                onOpenDiagnostics = { openSheet = null; diagnosticsOpen = true },
+                onOpenAbout = { openSheet = null; aboutOpen = true },
+                onDismiss = { openSheet = null },
+            )
+        }
+        if (diagnosticsOpen) {
+            PilotOverlaySheet(onDismiss = { diagnosticsOpen = false }) { DiagnosticsTab() }
+        }
+        if (aboutOpen) {
+            PilotOverlaySheet(onDismiss = { aboutOpen = false }) { AboutScreen() }
+        }
     }
 }
+
+/**
+ * V4 全屏浮层：诊断与关于从底部 Tab 搬进抽屉后，仍以独立浮层打开，
+ * 保证长列表、搜索框和导出按钮的可用高度不缩水。
+ */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun PilotOverlaySheet(onDismiss: () -> Unit, content: @Composable () -> Unit) {
+    androidx.compose.material3.ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surface,
+    ) {
+        Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Spacer(Modifier.weight(1f))
+                androidx.compose.material3.TextButton(onClick = onDismiss) {
+                    Text(stringResource(R.string.phone_done), style = io.github.hypercar.ui.theme.HigType.headline)
+                }
+            }
+            Box(Modifier.weight(1f).fillMaxWidth()) { content() }
+        }
+    }
+}
+
 
 @Composable
 private fun CarHomeTab(
@@ -556,6 +588,7 @@ private fun CarHomeTab(
     onBatteryOptimization: () -> Unit,
     onAutostart: () -> Unit,
     onOpenShizukuSettings: () -> Unit,
+    onOpenPage: (io.github.hypercar.ui.v4.PilotPage) -> Unit,
 ) {
     val context = LocalContext.current
     val session by HelloCarRepo.snapshots.collectAsStateWithLifecycle()
@@ -571,24 +604,15 @@ private fun CarHomeTab(
     } else session
     val discoveryOffer by ReconnectDiscoverability.bmwInvitationOffer.collectAsStateWithLifecycle()
     val visibleConnectionAttempt = snapshot.connectionAttemptId
-    HomeScreen(
+    io.github.hypercar.ui.v4.PilotHome(
         startup = startup,
-        onRefreshSetup = onRefreshSetup,
         snapshot = snapshot,
+        permissions = permissions,
         onStart = onStart,
+        onStop = { HelloCarRepo.disconnect(visibleConnectionAttempt) },
         onMakeDiscoverable = discoveryOffer?.takeIf { it.attempt == visibleConnectionAttempt }
             ?.let { offer -> { offer.choose(systemPrompt) } },
-        onStop = { HelloCarRepo.disconnect(visibleConnectionAttempt) },
-        onToggleAutoConnect = { HelloCarRepo.setAutoConnect(context, it) },
-        onRequestDegradedPermission = onRequestDegradedPermission,
-        permissions = permissions,
-        locationServiceOn = locationServiceOn,
-        onRequestPermission = onRequestPermission,
-        onRequestAllPermissions = onRequestAllPermissions,
-        onOpenOverlay = onOpenOverlay,
-        onBatteryOptimization = onBatteryOptimization,
-        onAutostart = onAutostart,
-        onOpenShizukuSettings = onOpenShizukuSettings,
+        onOpenPage = onOpenPage,
     )
 }
 
@@ -616,83 +640,77 @@ private fun DiagnosticsTab() {
 }
 
 /**
- * 顶部窄条：连接态色点 + HelloCar 字标 + 车名缩写。
+ * 顶部标题区（V3）
+ * ---------------------------------------------------------------------------
+ * iOS 大标题版式：34pt 粗体标题 + 可选副标题（当前车机档案），
+ * 右侧是一枚状态胶囊（色点 + 状态词），替代原有的黑色等宽字标条。
+ * 之所以把状态放在标题右侧：车机名和「连没连上」是用户抬头第一眼要看的两个信息。
  */
 @Composable
-private fun StatusStrip(link: LinkState, modifier: Modifier = Modifier) {
-    val dotColor = when (link) {
-        is LinkState.Connected -> MintGreen
-        is LinkState.Negotiating -> if (link.mfiRejected) CoralError else ElectricCyan
-        is LinkState.Failed -> CoralError
-        is LinkState.Stopping -> AmberWarning
-        is LinkState.Idle -> TextSecondary
+private fun AppHeader(
+    title: String,
+    subtitle: String?,
+    link: LinkState,
+    modifier: Modifier = Modifier,
+) {
+    val p = io.github.hypercar.ui.theme.LocalAppPalette.current
+    val (dotColor, word) = when (link) {
+        is LinkState.Connected -> p.success to (link.carName.takeIf { it.isNotBlank() }
+            ?: stringResource(R.string.phone_connected))
+        is LinkState.Negotiating -> (if (link.mfiRejected) p.error else p.accent) to
+            stringResource(if (link.mfiRejected) R.string.phone_mfi_failed else R.string.phone_negotiating)
+        is LinkState.Failed -> p.error to stringResource(R.string.phone_connection_failed)
+        is LinkState.Stopping -> p.warning to stringResource(R.string.phone_disconnecting_status)
+        is LinkState.Idle -> p.secondaryText to stringResource(R.string.phone_standby)
     }
-    val carAbbreviation = (link as? LinkState.Connected)?.carName
-        ?.uppercase()
-        ?.take(4)
-        ?: when (link) {
-            is LinkState.Negotiating -> stringResource(if (link.mfiRejected) R.string.phone_mfi_failed else R.string.phone_negotiating)
-            is LinkState.Failed -> stringResource(R.string.phone_connection_failed)
-            is LinkState.Stopping -> stringResource(R.string.phone_disconnecting_status)
-            else -> stringResource(R.string.phone_standby)
-        }
-
-    val dark = io.github.hypercar.ui.theme.LocalAppPalette.current.dark
-    val bgBase = DeepSpace
-    val stripBrush = remember(bgBase, dark) {
-        Brush.verticalGradient(
-            listOf(
-                bgBase.copy(alpha = if (dark) 0.58f else 0.72f),
-                bgBase.copy(alpha = if (dark) 0.12f else 0.18f),
-            ),
-        )
-    }
-    val hairline = if (dark) Color.White.copy(alpha = 0.09f) else Color(0x16182946)
-
-    Row(
+    Column(
         modifier = modifier
             .fillMaxWidth()
-            .background(stripBrush)
-            .drawBehind {
-                drawLine(
-                    color = hairline,
-                    start = Offset(0f, size.height - 0.5.dp.toPx()),
-                    end = Offset(size.width, size.height - 0.5.dp.toPx()),
-                    strokeWidth = 0.5.dp.toPx(),
+            .background(p.background)
+            .windowInsetsPadding(WindowInsets.statusBars)
+            .padding(start = 20.dp, end = 16.dp, top = 6.dp, bottom = 10.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = io.github.hypercar.ui.theme.HigType.largeTitle,
+                    color = p.text,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (!subtitle.isNullOrBlank()) {
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = subtitle,
+                        style = io.github.hypercar.ui.theme.HigType.footnote,
+                        color = p.secondaryText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            Spacer(Modifier.width(10.dp))
+            Row(
+                modifier = Modifier
+                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(io.github.hypercar.ui.theme.HigRadius.capsule))
+                    .background(dotColor.copy(alpha = 0.12f))
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.size(7.dp).background(dotColor, CircleShape))
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = word,
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                    ),
+                    color = dotColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.widthIn(max = 132.dp),
                 )
             }
-            .windowInsetsPadding(WindowInsets.statusBars)
-            .padding(horizontal = 20.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            modifier = Modifier
-                .size(8.dp)
-                .background(dotColor, CircleShape),
-        )
-        Spacer(modifier = Modifier.width(10.dp))
-        Text(
-            text = "HelloCar",
-            style = MaterialTheme.typography.titleSmall.copy(
-                letterSpacing = 2.sp,
-                fontFamily = FontFamily.Monospace,
-            ),
-            color = TextPrimary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(2f),
-        )
-        Spacer(modifier = Modifier.width(8.dp))
-        Text(
-            text = carAbbreviation,
-            style = MaterialTheme.typography.labelSmall,
-            color = TextSecondary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.End,
-            modifier = Modifier.weight(1f),
-        )
+        }
     }
 }
-
-

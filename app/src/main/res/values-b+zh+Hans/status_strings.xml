@@ -44,6 +44,8 @@
     <string name="status_perm_mic">授予麦克风权限</string>
     <string name="status_perm_phone">授予电话状态权限</string>
     <string name="status_system">跟随系统</string>
+    <string name="status_dawn">晨曦蓝</string>
+    <string name="status_obsidian">曜石黑</string>
     <string name="status_light">浅色</string>
     <string name="status_dark">深色</string>
     <string name="status_smooth">流畅</string>

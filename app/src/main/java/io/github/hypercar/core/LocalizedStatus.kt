@@ -76,6 +76,8 @@ private fun String.exactStatus(strings: StatusStrings): String? {
         "授予电话状态权限" -> R.string.status_perm_phone
         "跟随系统" -> R.string.status_system
         "浅色" -> R.string.status_light
+        "晨曦蓝" -> R.string.status_dawn
+        "曜石黑" -> R.string.status_obsidian
         "深色" -> R.string.status_dark
         "流畅" -> R.string.status_smooth
         "操作时卡顿" -> R.string.status_stutter

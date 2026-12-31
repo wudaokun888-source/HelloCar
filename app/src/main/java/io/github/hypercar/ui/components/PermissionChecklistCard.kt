@@ -11,11 +11,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -29,6 +31,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.hypercar.R
@@ -39,8 +43,13 @@ import io.github.hypercar.ui.theme.AmberWarning
 import io.github.hypercar.ui.theme.ElectricCyan
 import io.github.hypercar.ui.theme.MintGreen
 import io.github.hypercar.ui.theme.StrokeGlass
+import io.github.hypercar.ui.theme.HigBadge
+import io.github.hypercar.ui.theme.HigChevron
+import io.github.hypercar.ui.theme.HigTint
+import io.github.hypercar.ui.theme.HigType
 import io.github.hypercar.ui.theme.TextPrimary
 import io.github.hypercar.ui.theme.TextSecondary
+import io.github.hypercar.ui.theme.HigIconTile
 
 /**
  * 首启权限检查清单。
@@ -94,33 +103,35 @@ fun PermissionChecklistCard(
         contentPadding = PaddingValues(horizontal = 18.dp, vertical = 16.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(
-                imageVector = Icons.Rounded.Shield,
-                contentDescription = null,
-                tint = if (requiredMissing > 0) AmberWarning else ElectricCyan,
-                modifier = Modifier.size(22.dp),
+            HigIconTile(
+                icon = Icons.Rounded.Shield,
+                tint = if (requiredMissing > 0) HigTint.orange else HigTint.green,
             )
-            Spacer(modifier = Modifier.size(10.dp))
-            Text(
-                text = stringResource(R.string.phone_1_grant_permissions),
-                style = MaterialTheme.typography.titleSmall,
-                color = TextPrimary,
-                modifier = Modifier.weight(1f),
-            )
-            Text(
-                text = if (requiredMissing > 0) stringResource(R.string.phone_required_missing, requiredMissing) else stringResource(R.string.phone_optional_settings),
-                style = MaterialTheme.typography.labelSmall,
-                color = if (requiredMissing > 0) AmberWarning else TextSecondary,
+            Spacer(Modifier.size(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.phone_1_grant_permissions),
+                    style = HigType.headline,
+                    color = TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = stringResource(R.string.phone_sideload_permissions_hint),
+                    style = HigType.footnote,
+                    color = TextSecondary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(Modifier.size(10.dp))
+            HigBadge(
+                text = if (requiredMissing > 0) stringResource(R.string.phone_required_missing, requiredMissing)
+                else stringResource(R.string.phone_optional_settings),
+                tint = if (requiredMissing > 0) AmberWarning else TextSecondary,
             )
         }
-        Spacer(modifier = Modifier.height(4.dp))
-        Text(
-            text = stringResource(R.string.phone_sideload_permissions_hint),
-            style = MaterialTheme.typography.bodySmall,
-            color = TextSecondary,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
         Spacer(modifier = Modifier.height(12.dp))
 
         // ---- 必需项（可验证）----
@@ -270,8 +281,8 @@ fun PermissionChecklistCard(
 }
 
 /**
- * 状态行：可被系统 API 验证的权限。
- * @param granted 已授权显示绿勾；未授权显示待办圆点
+ * 状态行（V3）：22dp 状态符 + 标题 + 12pt 说明 + 右侧「授权」/ 雪佛龙。
+ * 已授权用绿色实心勾，未授权用琥珀色描边圈，可点整行为 48dp。
  */
 @Composable
 private fun StatusRow(
@@ -281,42 +292,51 @@ private fun StatusRow(
     required: Boolean,
     onClick: () -> Unit,
 ) {
+    val accent = if (granted) MintGreen else if (required) AmberWarning else TextSecondary
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(MaterialTheme.shapes.small)
             .then(if (granted) Modifier else Modifier.clickable(onClick = onClick))
+            .heightIn(min = 44.dp)
             .padding(vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (granted) {
-            Icon(
-                imageVector = Icons.Rounded.CheckCircle,
-                contentDescription = null,
-                tint = MintGreen,
-                modifier = Modifier.size(15.dp),
-            )
-        } else {
-            Box(
-                modifier = Modifier
-                    .size(15.dp)
-                    .clip(CircleShape)
-                    .background((if (required) AmberWarning else TextSecondary).copy(alpha = 0.35f)),
-            )
+        Box(
+            modifier = Modifier
+                .size(22.dp)
+                .clip(CircleShape)
+                .background(accent.copy(alpha = if (granted) 1f else 0.14f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (granted) {
+                Icon(
+                    imageVector = Icons.Rounded.Check,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(14.dp),
+                )
+            } else {
+                Box(
+                    Modifier
+                        .size(7.dp)
+                        .clip(CircleShape)
+                        .background(accent),
+                )
+            }
         }
-        Spacer(modifier = Modifier.size(10.dp))
+        Spacer(Modifier.size(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.bodyMedium,
+                style = HigType.callout,
                 color = if (granted) TextSecondary else TextPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = detail,
-                style = MaterialTheme.typography.labelSmall,
-                color = TextSecondary.copy(alpha = 0.75f),
+                style = HigType.caption1,
+                color = TextSecondary.copy(alpha = 0.85f),
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -324,7 +344,7 @@ private fun StatusRow(
         if (!granted) {
             Text(
                 text = stringResource(R.string.phone_grant),
-                style = MaterialTheme.typography.labelMedium,
+                style = HigType.footnote.copy(fontWeight = FontWeight.SemiBold),
                 color = ElectricCyan,
                 modifier = Modifier.padding(start = 10.dp),
                 maxLines = 1,
@@ -334,10 +354,8 @@ private fun StatusRow(
 }
 
 /**
- * 操作行：系统无法回读状态的权限（自启动 / HyperOS 省电策略）。
- *
- * **刻意不画状态点**——用户设置完回来仍是"未授权"视觉会像失败；
- * 这里只表达"这里有一个需要你去系统里确认的开关"。
+ * 操作行（V3）：系统无法回读状态的权限（自启动 / HyperOS 省电策略）。
+ * 刻意不画状态符——设置完回来仍是「未授权」会像失败；只给入口和雪佛龙。
  */
 @Composable
 private fun ActionRow(
@@ -348,40 +366,43 @@ private fun ActionRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(MaterialTheme.shapes.small)
             .clickable(onClick = onClick)
+            .heightIn(min = 44.dp)
             .padding(vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             modifier = Modifier
-                .size(15.dp)
+                .size(22.dp)
                 .clip(CircleShape)
-                .background(ElectricCyan.copy(alpha = 0.18f)),
-        )
-        Spacer(modifier = Modifier.size(10.dp))
+                .background(ElectricCyan.copy(alpha = 0.12f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Settings,
+                contentDescription = null,
+                tint = ElectricCyan,
+                modifier = Modifier.size(13.dp),
+            )
+        }
+        Spacer(Modifier.size(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.bodyMedium,
+                style = HigType.callout,
                 color = TextPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = detail,
-                style = MaterialTheme.typography.labelSmall,
-                color = TextSecondary.copy(alpha = 0.75f),
+                style = HigType.caption1,
+                color = TextSecondary.copy(alpha = 0.85f),
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        Text(
-            text = stringResource(R.string.phone_open_settings),
-            style = MaterialTheme.typography.labelMedium,
-            color = ElectricCyan,
-            modifier = Modifier.padding(start = 10.dp),
-            maxLines = 1,
-        )
+        Spacer(Modifier.size(10.dp))
+        HigChevron()
     }
 }

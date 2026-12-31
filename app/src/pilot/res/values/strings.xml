@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 对比包专用名称：与正式版并存时便于区分 -->
+    <string name="app_name" translatable="false">HelloCar Pilot</string>
+</resources>

@@ -96,6 +96,19 @@ android {
         debug {
             isMinifyEnabled = false
         }
+        // 并存对比包：独立 applicationId（安装后与正式版同时存在），不混淆、正式证书签名。
+        // 仅用于真机对比新界面，不参与发布流程（publish-release.sh 只认 release 产物）。
+        create("pilot") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".pilot"
+            versionNameSuffix = "-pilot"
+            isMinifyEnabled = false
+            isShrinkResources = false
+            if (rootProject.file("keystore.properties").exists()) {
+                signingConfig = signingConfigs.getByName("release")
+            }
+            matchingFallbacks += listOf("release")
+        }
     }
 
     compileOptions {

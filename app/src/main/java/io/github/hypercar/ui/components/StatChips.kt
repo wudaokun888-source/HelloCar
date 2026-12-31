@@ -3,228 +3,166 @@ package io.github.hypercar.ui.components
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Navigation
-import androidx.compose.material.icons.rounded.Security
-import androidx.compose.material.icons.rounded.Videocam
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.github.hypercar.R
 import io.github.hypercar.core.AudioStats
 import io.github.hypercar.core.PipelineDiagnostics
 import io.github.hypercar.core.SessionSnapshot
 import io.github.hypercar.core.VideoStats
-import io.github.hypercar.ui.theme.AmberWarning
-import io.github.hypercar.ui.theme.ElectricCyan
-import io.github.hypercar.ui.theme.MintGreen
-import io.github.hypercar.ui.theme.MonoMetric
-import io.github.hypercar.ui.theme.SurfaceInset
-import io.github.hypercar.ui.theme.TextSecondary
+import io.github.hypercar.ui.theme.HigMetricCell
+import io.github.hypercar.ui.theme.HigType
+import io.github.hypercar.ui.theme.LocalAppPalette
 import java.util.Locale
 
 /**
- * 统计芯片：视频 / 音频 / Shizuku。
+ * 首页仪表盘（V3 重绘）
+ * ---------------------------------------------------------------------------
+ * 旧版是三枚「标签 + 值」的横排芯片（值用等宽小字），信息密度低还挤。
+ * 新版改成**三列读数**，像仪表盘的表盘：上面一个大数字、下面一行小标签、
+ * 再下一行补充说明，三列之间用 0.5dp 竖发丝线分隔，一眼能扫完。
  *
- * 布局（现场 2026-10-24 两轮反馈后定稿）：
- *  - 第一行两枚等分：视频 │ 音频；
- *  - Shizuku 单独一行、整宽（与上面两枚总宽对齐），因此可以写完整说明文字；
- *  - 三枚统一装进一张 GlassPanel，与首页其它卡片视觉一致（原来是单行横滑，
- *    Shizuku 在窄屏被挤出屏幕，要左滑才看得到）。
+ *  · 视频列：帧率大字（未投屏显示「—」），下面是分辨率，再下面是码率
+ *  · 音频列：编码大字（未投屏显示「待机」），下面是码率或「导航闪避」
+ *  · Shizuku 列：状态大字（已启用/未启用），未启用时整列可点进设置，并给一句降级说明
  */
 @Composable
 fun StatGrid(
     snapshot: SessionSnapshot,
     modifier: Modifier = Modifier,
     onOpenShizuku: (() -> Unit)? = null,
-    /** 降级模式说明（原首页下方那张大卡，已并到 Shizuku 芯片）。 */
     degradedHint: String? = null,
 ) {
+    val p = LocalAppPalette.current
     GlassPanel(
         modifier = modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(14.dp),
+        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 16.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            VideoChip(snapshot.video, Modifier.weight(1f))
-            AudioChip(snapshot.audio, snapshot.pipeline, Modifier.weight(1f))
+            VideoCell(snapshot.video, Modifier.weight(1f))
+            VerticalRule()
+            AudioCell(snapshot.audio, snapshot.pipeline, Modifier.weight(1f))
+            VerticalRule()
+            ShizukuCell(
+                ready = snapshot.shizukuReady,
+                onClick = onOpenShizuku,
+                modifier = Modifier.weight(1f),
+            )
         }
-        Spacer(modifier = Modifier.height(10.dp))
-        ShizukuChip(
-            ready = snapshot.shizukuReady,
-            onClick = onOpenShizuku,
-            degradedHint = degradedHint,
-            modifier = Modifier.fillMaxWidth(),
+        if (degradedHint != null && !snapshot.shizukuReady) {
+            Text(
+                text = degradedHint,
+                style = HigType.caption1,
+                color = p.secondaryText,
+                maxLines = 2,
+                modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 10.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun VerticalRule() {
+    val p = LocalAppPalette.current
+    Box(
+        Modifier
+            .width(0.5.dp)
+            .height(38.dp)
+            .background(p.outline),
+    )
+}
+
+@Composable
+private fun VideoCell(video: VideoStats, modifier: Modifier = Modifier) {
+    val p = LocalAppPalette.current
+    val idle = video.fps <= 0
+    Box(modifier.padding(horizontal = 12.dp)) {
+        HigMetricCell(
+            value = if (idle) "—" else "${video.fps}",
+            label = stringResource(R.string.phone_video_fps_label),
+            valueColor = if (idle) p.secondaryText else p.text,
+            caption = when {
+                idle -> stringResource(R.string.phone_no_stream)
+                video.resolution.isNotEmpty() -> "${video.resolution} · ${formatBitrate(video.kbps)}"
+                else -> formatBitrate(video.kbps)
+            },
         )
     }
 }
 
-/* ---------- 单枚芯片 ---------- */
-
 @Composable
-private fun StatChip(
-    label: String,
-    value: String,
-    accent: Color,
-    modifier: Modifier = Modifier,
-    leadingIcon: ImageVector? = null,
-    onClick: (() -> Unit)? = null,
-    valueStyle: TextStyle = MonoMetric,
-) {
-    Row(
-        modifier = modifier
-            .heightIn(min = 52.dp)
-            .background(SurfaceInset, RoundedCornerShape(12.dp))
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(horizontal = 10.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
+private fun AudioCell(audio: AudioStats, pipeline: PipelineDiagnostics, modifier: Modifier = Modifier) {
+    val p = LocalAppPalette.current
+    val codec = pipeline.takeIf { it.active && it.audioReady }?.audioCodec.orEmpty()
+    val ducking = audio.ducking
+    val active = pipeline.active
+    Box(
+        modifier
+            .padding(horizontal = 12.dp)
+            .fillMaxHeight(),
     ) {
-        if (leadingIcon != null) {
-            Icon(
-                imageVector = leadingIcon,
-                contentDescription = null,
-                tint = accent,
-                modifier = Modifier.size(18.dp),
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-        } else {
-            StatusDot(color = accent)
-            Spacer(modifier = Modifier.width(8.dp))
-        }
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = TextSecondary,
-                maxLines = 1,
-            )
-            Text(
-                text = value,
-                style = valueStyle,
-                color = accent,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
+        HigMetricCell(
+            value = when {
+                ducking -> stringResource(R.string.phone_main_audio_ducking)
+                !active -> "—"
+                codec.isNotEmpty() -> codec
+                audio.playing -> stringResource(R.string.phone_playing)
+                else -> stringResource(R.string.phone_standby)
+            },
+            label = stringResource(R.string.phone_audio),
+            valueColor = when {
+                ducking -> p.warning
+                active && (codec.isNotEmpty() || audio.playing) -> p.text
+                else -> p.secondaryText
+            },
+            caption = pipeline.audioKbps?.let { formatBitrate(it) }
+                ?: if (active) stringResource(R.string.phone_playing) else stringResource(R.string.phone_standby),
+        )
     }
 }
 
-/* ---------- 各链路状态 → 芯片 ---------- */
-
 @Composable
-private fun VideoChip(video: VideoStats, modifier: Modifier = Modifier) {
-    val idle = video.fps <= 0
-    val accent = if (idle) TextSecondary else ElectricCyan
-    val value = if (idle) {
-        stringResource(R.string.phone_no_stream)
-    } else {
-        buildString {
-            append(video.fps).append(" fps")
-            if (video.resolution.isNotEmpty()) {
-                append(" · ").append(video.resolution)
-            }
-            if (video.kbps > 0) {
-                append(" · ").append(formatBitrate(video.kbps))
-            }
-        }
+private fun ShizukuCell(ready: Boolean, onClick: (() -> Unit)?, modifier: Modifier = Modifier) {
+    val p = LocalAppPalette.current
+    Box(
+        modifier
+            .padding(horizontal = 12.dp)
+            .then(if (!ready && onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+    ) {
+        HigMetricCell(
+            value = if (ready) stringResource(R.string.phone_main_status_on) else stringResource(R.string.phone_main_status_off),
+            label = "Shizuku",
+            valueColor = if (ready) p.success else p.secondaryText,
+            caption = if (ready) stringResource(R.string.phone_main_enhanced_short)
+            else stringResource(R.string.phone_main_tap_setup),
+        )
     }
-    StatChip(
-        label = stringResource(R.string.phone_video),
-        value = value,
-        accent = accent,
-        leadingIcon = Icons.Rounded.Videocam,
-        modifier = modifier,
-        valueStyle = MonoMetric.copy(fontFamily = FontFamily.Default, fontSize = 11.sp, letterSpacing = 0.sp),
-    )
-}
-
-@Composable
-private fun AudioChip(audio: AudioStats, pipeline: PipelineDiagnostics, modifier: Modifier = Modifier) {
-    val (accent, state) = when {
-        !pipeline.active -> TextSecondary to stringResource(R.string.phone_standby)
-        audio.ducking -> AmberWarning to stringResource(R.string.phone_ducking_for_navigation)
-        audio.playing -> MintGreen to stringResource(R.string.phone_playing)
-            else -> TextSecondary to stringResource(R.string.phone_standby)
-    }
-    val value = buildString {
-        if (pipeline.active && pipeline.audioReady && pipeline.audioCodec.isNotEmpty()) {
-            append(pipeline.audioCodec)
-            pipeline.audioKbps?.let { append(" · ").append(formatBitrate(it)) }
-        } else append(state)
-    }
-    StatChip(
-        label = stringResource(R.string.phone_audio),
-        value = value,
-        accent = accent,
-        leadingIcon = Icons.Rounded.Navigation,
-        modifier = modifier,
-        valueStyle = MonoMetric.copy(fontFamily = FontFamily.Default, fontSize = 11.sp, letterSpacing = 0.sp),
-    )
-}
-
-@Composable
-private fun ShizukuChip(
-    ready: Boolean,
-    onClick: (() -> Unit)? = null,
-    degradedHint: String? = null,
-    modifier: Modifier = Modifier,
-) {
-    // Source-specific setup: self UI requires Shizuku; CarWith may use system Wi-Fi authorization.
-    // 未就绪时可点进设置页授权（此前只有只读文案，用户找不到入口）。
-    StatChip(
-        label = "Shizuku",
-        value = when {
-            ready -> stringResource(R.string.phone_shizuku_enhanced_mode)
-            !degradedHint.isNullOrBlank() -> degradedHint
-            else -> stringResource(R.string.phone_off_tap_to_set_up)
-        },
-        accent = if (ready) MintGreen else TextSecondary,
-        leadingIcon = Icons.Rounded.Security,
-        onClick = if (ready) null else onClick,
-    )
 }
 
 /* ---------- 工具 ---------- */
 
-private fun formatBitrate(kbps: Long): String = if (kbps >= 1000L) {
-    String.format(Locale.US, "%.1f Mbps", kbps / 1000.0)
-} else {
-    "$kbps kbps"
+private fun formatBitrate(kbps: Long): String = when {
+    kbps <= 0 -> ""
+    kbps >= 1000L -> String.format(Locale.US, "%.1f Mbps", kbps / 1000.0)
+    else -> "$kbps kbps"
 }
 
-/** 芯片最小宽度，保证短文案芯片不至于太窄。 */
+/** 兼容旧调用点：部分页面仍引用这个最小宽度常量。 */
 private val ChipMinWidth = 110.dp
-
-
-
-
-
-
-

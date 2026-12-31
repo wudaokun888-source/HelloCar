@@ -76,7 +76,12 @@ import io.github.hypercar.ui.components.GlassPanel
 import io.github.hypercar.ui.components.GlassSwitch
 import io.github.hypercar.ui.components.LocalFloatingNavBarClearance
 import io.github.hypercar.ui.components.StatusDot
-import io.github.hypercar.ui.components.liquidSurface
+import io.github.hypercar.ui.theme.HigIconTile
+import io.github.hypercar.ui.theme.HigSegmented
+import io.github.hypercar.ui.theme.HigTint
+import io.github.hypercar.ui.theme.HigType
+import io.github.hypercar.ui.theme.HigRadius
+import androidx.compose.ui.draw.clip
 import io.github.hypercar.ui.theme.AmberWarning
 import io.github.hypercar.ui.theme.CoralError
 import io.github.hypercar.ui.theme.ElectricCyan
@@ -90,6 +95,7 @@ import io.github.hypercar.ui.theme.TextSecondary
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.compose.material.icons.rounded.BugReport
 
 private enum class LogFilter { ALL, ERROR, WARN }
 
@@ -293,11 +299,12 @@ private fun ControlCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            StatusDot(color = if (recording) MintGreen else AmberWarning, dotSize = 10.dp)
+            HigIconTile(icon = Icons.Rounded.BugReport, tint = HigTint.pink)
+            Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     text = stringResource(R.string.phone_diagnostic_log),
-                    style = MaterialTheme.typography.titleSmall,
+                    style = HigType.headline,
                     color = TextPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -454,12 +461,9 @@ private fun SearchAndFilterBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(40.dp)
-                .liquidSurface(
-                    radius = 14.dp,
-                    tint = SurfaceInset.copy(alpha = if (dark) 0.72f else 0.86f),
-                    rim = if (query.isNotEmpty()) ElectricCyan.copy(alpha = 0.55f) else StrokeGlass,
-                )
+                .height(44.dp)
+                .clip(RoundedCornerShape(HigRadius.control))
+                .background(SurfaceInset)
                 .padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -502,62 +506,29 @@ private fun SearchAndFilterBar(
             }
         }
 
-        // 级别筛选芯片（支持横滑，防止窄屏/大字/英文高计数时溢出）
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            FilterChipPill(
-                label = stringResource(R.string.phone_log_filter_all),
-                selected = filter == LogFilter.ALL,
-                accent = ElectricCyan,
-                onClick = { onFilterChange(LogFilter.ALL) },
-            )
-            FilterChipPill(
-                label = if (errorCount > 0) "${stringResource(R.string.phone_log_filter_error)} ($errorCount)"
+        // 级别筛选：iOS 分段控件，计数直接写在标签里
+        HigSegmented(
+            options = listOf(
+                stringResource(R.string.phone_log_filter_all),
+                if (errorCount > 0) "${stringResource(R.string.phone_log_filter_error)} $errorCount"
                 else stringResource(R.string.phone_log_filter_error),
-                selected = filter == LogFilter.ERROR,
-                accent = CoralError,
-                onClick = { onFilterChange(LogFilter.ERROR) },
-            )
-            FilterChipPill(
-                label = if (warnCount > 0) "${stringResource(R.string.phone_log_filter_warn)} ($warnCount)"
+                if (warnCount > 0) "${stringResource(R.string.phone_log_filter_warn)} $warnCount"
                 else stringResource(R.string.phone_log_filter_warn),
-                selected = filter == LogFilter.WARN,
-                accent = AmberWarning,
-                onClick = { onFilterChange(LogFilter.WARN) },
-            )
-        }
-    }
-}
-
-@Composable
-private fun FilterChipPill(
-    label: String,
-    selected: Boolean,
-    accent: Color,
-    onClick: () -> Unit,
-) {
-    val dark = LocalAppPalette.current.dark
-    val tint = if (selected) accent.copy(alpha = if (dark) 0.18f else 0.12f)
-    else SurfaceInset.copy(alpha = if (dark) 0.48f else 0.72f)
-    val rim = if (selected) accent.copy(alpha = 0.65f) else StrokeGlass.copy(alpha = 0.8f)
-    Box(
-        modifier = Modifier
-            .liquidSurface(radius = 100.dp, tint = tint, rim = rim, refract = false)
-            .clickable(role = Role.Tab, onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 6.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall.copy(
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
             ),
-            color = if (selected) accent else TextSecondary,
-            maxLines = 1,
+            selectedIndex = when (filter) {
+                LogFilter.ALL -> 0
+                LogFilter.ERROR -> 1
+                LogFilter.WARN -> 2
+            },
+            onSelect = { index ->
+                onFilterChange(
+                    when (index) {
+                        1 -> LogFilter.ERROR
+                        2 -> LogFilter.WARN
+                        else -> LogFilter.ALL
+                    },
+                )
+            },
         )
     }
 }
@@ -655,12 +626,8 @@ private fun LogConsoleCard(
                 val dark = LocalAppPalette.current.dark
                 Box(
                     modifier = Modifier
-                        .liquidSurface(
-                            radius = 100.dp,
-                            tint = if (dark) Color(0xE60B1522) else Color(0xF0FFFFFF),
-                            rim = MintGreen.copy(alpha = 0.65f),
-                            refract = false,
-                        )
+                        .clip(RoundedCornerShape(HigRadius.capsule))
+                        .background(LocalAppPalette.current.panel)
                         .padding(horizontal = 14.dp, vertical = 6.dp),
                 ) {
                     Text(
@@ -685,12 +652,8 @@ private fun LogConsoleCard(
                 Box(
                     modifier = Modifier
                         .size(38.dp)
-                        .liquidSurface(
-                            radius = 19.dp,
-                            tint = if (dark) Color(0xE00C1626) else Color(0xEEFFFFFF),
-                            rim = ElectricCyan.copy(alpha = 0.6f),
-                            refract = false,
-                        )
+                        .clip(RoundedCornerShape(HigRadius.capsule))
+                        .background(LocalAppPalette.current.panel)
                         .clickable {
                             followLatest = true
                             scope.launch {

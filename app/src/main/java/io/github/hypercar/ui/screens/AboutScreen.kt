@@ -45,6 +45,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -58,6 +59,9 @@ import io.github.hypercar.ui.components.InfoRow
 import io.github.hypercar.ui.components.SectionLabel
 import io.github.hypercar.ui.theme.CoralError
 import io.github.hypercar.ui.theme.MintGreen
+import io.github.hypercar.ui.theme.HigRadius
+import io.github.hypercar.ui.theme.HigType
+import io.github.hypercar.ui.theme.LocalAppPalette
 import io.github.hypercar.ui.theme.TextPrimary
 import io.github.hypercar.ui.theme.TextSecondary
 import io.github.hypercar.update.UpdateCenter
@@ -97,32 +101,48 @@ fun AboutScreen(
             .padding(horizontal = 16.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        // ---- 品牌头 ----
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier.size(72.dp)
-                    .clip(RoundedCornerShape(3.dp))
-                    .background(colorResource(R.color.ic_launcher_background)),
+        // ---- 品牌头（V3：居中英雄卡） ----
+        GlassPanel(contentPadding = PaddingValues(vertical = 24.dp, horizontal = 20.dp)) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                // The launcher foreground includes adaptive-icon safe-area padding.
-                // Enlarge only the artwork inside the badge, keeping its outer bounds clipped.
-                Image(
-                    painter = painterResource(R.drawable.ic_launcher_glyph),
-                    contentDescription = stringResource(R.string.phone_hypercar_logo),
-                    modifier = Modifier.fillMaxSize().scale(1.3f),
-                )
-            }
-            Spacer(modifier = Modifier.width(14.dp))
-            Column {
+                Box(
+                    Modifier
+                        .size(78.dp)
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(colorResource(R.color.ic_launcher_background)),
+                ) {
+                    Image(
+                        painter = painterResource(R.drawable.ic_launcher_glyph),
+                        contentDescription = stringResource(R.string.phone_hypercar_logo),
+                        modifier = Modifier.fillMaxSize().scale(1.28f),
+                    )
+                }
+                Spacer(Modifier.height(14.dp))
                 Text(
                     text = "HelloCar",
-                    style = MaterialTheme.typography.titleLarge,
+                    style = HigType.title1,
                     color = TextPrimary,
+                    maxLines = 1,
                 )
+                Spacer(Modifier.height(4.dp))
                 Text(
                     text = stringResource(R.string.phone_about_summary),
-                    style = MaterialTheme.typography.bodySmall,
+                    style = HigType.footnote,
                     color = TextSecondary,
+                    textAlign = TextAlign.Center,
+                    maxLines = 3,
+                )
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = UpdateCenter.currentVersion,
+                    style = HigType.caption1.copy(fontWeight = FontWeight.Medium),
+                    color = TextSecondary,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(HigRadius.capsule))
+                        .background(LocalAppPalette.current.inset)
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
                 )
             }
         }

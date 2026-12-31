@@ -8,6 +8,10 @@ import io.github.hypercar.R
 import io.github.hypercar.core.localizedStatus
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -27,6 +31,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Icon
 import androidx.compose.material3.TextButton
 import io.github.hypercar.ui.components.GlassSwitch
 import androidx.compose.material3.Text
@@ -52,12 +57,25 @@ import io.github.hypercar.settings.SettingsStore
 import io.github.hypercar.settings.ProjectionTarget
 import io.github.hypercar.ui.components.AdaptiveChoiceGroup
 import io.github.hypercar.ui.components.GlassPanel
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AspectRatio
+import androidx.compose.material.icons.rounded.BugReport
+import androidx.compose.material.icons.rounded.ChevronLeft
+import androidx.compose.material.icons.rounded.DesktopWindows
+import androidx.compose.material.icons.rounded.DirectionsCar
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.Settings
 import io.github.hypercar.ui.components.SectionLabel
+import io.github.hypercar.ui.theme.HigIconTile
+import io.github.hypercar.ui.theme.HigRow
+import io.github.hypercar.ui.theme.HigTint
 import io.github.hypercar.ui.theme.ElectricCyan
 import io.github.hypercar.ui.theme.StrokeGlass
 import io.github.hypercar.ui.theme.TextPrimary
 import io.github.hypercar.ui.theme.TextSecondary
 import io.github.hypercar.update.UpdateCenter
+import androidx.compose.foundation.layout.Box
 
 private enum class SettingsPage(@androidx.annotation.StringRes val title: Int) {
     Main(R.string.phone_settings),
@@ -116,45 +134,85 @@ fun SettingsScreen(
     }
 
     Column(modifier = modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp)) {
-        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            if (page != SettingsPage.Main) {
-                TextButton(onClick = { open(page.parent) }) { Text(stringResource(R.string.phone_back), color = ElectricCyan) }
-                Spacer(Modifier.width(8.dp))
-            }
+        if (page == SettingsPage.Main) {
+            // 主页面标题由外层大标题承担，这里只留一句说明
             Text(
-                text = stringResource(page.title),
-                color = TextPrimary,
-                style = if (page == SettingsPage.Main) io.github.hypercar.ui.theme.HigType.largeTitle
-                else io.github.hypercar.ui.theme.HigType.title2,
-                modifier = Modifier.padding(vertical = 12.dp),
+                text = stringResource(R.string.phone_choose_a_setting),
+                color = TextSecondary,
+                style = io.github.hypercar.ui.theme.HigType.footnote,
+                modifier = Modifier.padding(start = 4.dp, top = 2.dp, bottom = 10.dp),
             )
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(io.github.hypercar.ui.theme.LocalAppPalette.current.inset)
+                        .clickable { open(page.parent) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.ChevronLeft,
+                        contentDescription = stringResource(R.string.phone_back),
+                        tint = TextPrimary,
+                        modifier = Modifier.size(19.dp),
+                    )
+                }
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    text = stringResource(page.title),
+                    color = TextPrimary,
+                    style = io.github.hypercar.ui.theme.HigType.title2,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
         key(page) {
             Column(
                 modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                verticalArrangement = Arrangement.spacedBy(if (page == SettingsPage.Main) 10.dp else 14.dp),
             ) {
                 when (page) {
                     SettingsPage.Main -> {
-                        Text(stringResource(R.string.phone_choose_a_setting), color = TextSecondary,
-                            style = MaterialTheme.typography.bodySmall)
-                        GlassPanel(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)) {
-                            SettingsMenuItem(stringResource(R.string.phone_my_head_unit), stringResource(R.string.phone_car_settings_summary)) { open(SettingsPage.Car) }
-                            HorizontalDivider(color = StrokeGlass.copy(alpha = 0.5f))
-                            SettingsMenuItem(stringResource(R.string.phone_display_and_sound), stringResource(R.string.phone_display_settings_summary)) { open(SettingsPage.Display) }
+                        val menu = buildList {
+                            add(MenuEntry(Icons.Rounded.DirectionsCar, HigTint.indigo,
+                                stringResource(R.string.phone_my_head_unit),
+                                stringResource(R.string.phone_car_settings_summary), SettingsPage.Car))
+                            add(MenuEntry(Icons.Rounded.AspectRatio, HigTint.teal,
+                                stringResource(R.string.phone_display_and_sound),
+                                stringResource(R.string.phone_display_settings_summary), SettingsPage.Display))
                             if (isSelfRenderedUi) {
-                                HorizontalDivider(color = StrokeGlass.copy(alpha = 0.5f))
-                                SettingsMenuItem(stringResource(R.string.phone_car_ui), stringResource(R.string.phone_car_ui_summary)) { open(SettingsPage.CarUi) }
+                                add(MenuEntry(Icons.Rounded.DesktopWindows, HigTint.purple,
+                                    stringResource(R.string.phone_car_ui),
+                                    stringResource(R.string.phone_car_ui_summary), SettingsPage.CarUi))
                             }
-                            HorizontalDivider(color = StrokeGlass.copy(alpha = 0.5f))
-                            SettingsMenuItem(stringResource(R.string.phone_appearance), stringResource(R.string.phone_appearance_settings_summary)) { open(SettingsPage.Appearance) }
-                            HorizontalDivider(color = StrokeGlass.copy(alpha = 0.5f))
-                            SettingsMenuItem(stringResource(R.string.phone_permissions_and_background), stringResource(R.string.phone_permission_settings_summary)) { open(SettingsPage.Permissions) }
-                            HorizontalDivider(color = StrokeGlass.copy(alpha = 0.5f))
-                            SettingsMenuItem(stringResource(R.string.phone_advanced_settings), stringResource(R.string.phone_advanced_settings_summary)) { open(SettingsPage.Advanced) }
+                            add(MenuEntry(Icons.Rounded.Palette, HigTint.pink,
+                                stringResource(R.string.phone_appearance),
+                                stringResource(R.string.phone_appearance_settings_summary), SettingsPage.Appearance))
+                            add(MenuEntry(Icons.Rounded.Security, HigTint.orange,
+                                stringResource(R.string.phone_permissions_and_background),
+                                stringResource(R.string.phone_permission_settings_summary), SettingsPage.Permissions))
+                            add(MenuEntry(Icons.Rounded.Settings, HigTint.slate,
+                                stringResource(R.string.phone_advanced_settings),
+                                stringResource(R.string.phone_advanced_settings_summary), SettingsPage.Advanced))
                             if (developerMenuVisible) {
-                                HorizontalDivider(color = StrokeGlass.copy(alpha = 0.5f))
-                                SettingsMenuItem(stringResource(R.string.phone_developer_menu)) { open(SettingsPage.Developer) }
+                                add(MenuEntry(Icons.Rounded.BugReport, HigTint.red,
+                                    stringResource(R.string.phone_developer_menu), null, SettingsPage.Developer))
+                            }
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            menu.chunked(2).forEach { row ->
+                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    row.forEach { entry ->
+                                        SettingsTile(entry, Modifier.weight(1f)) { open(entry.page) }
+                                    }
+                                    if (row.size == 1) Spacer(Modifier.weight(1f))
+                                }
                             }
                         }
                     }
@@ -237,50 +295,167 @@ fun SettingsScreen(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AppearanceSection() {
+internal fun AppearanceSection() {
     AppLanguageSetting()
     val mode = remember(io.github.hypercar.settings.SettingsRevision.value) { SettingsStore.appThemeMode }
     SectionLabel(stringResource(R.string.phone_theme_mode))
-    GlassPanel(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(16.dp)) {
-        AdaptiveChoiceGroup(
-            options = io.github.hypercar.settings.AppThemeMode.entries.map { it to it.label.localizedStatus() },
-            selected = mode,
-            onSelect = { SettingsStore.appThemeMode = it },
-            hint = stringResource(R.string.phone_theme_takes_effect),
-        )
+    GlassPanel(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
+        ThemePicker(selected = mode, onSelect = { SettingsStore.appThemeMode = it })
         Spacer(Modifier.height(6.dp))
+        Text(stringResource(R.string.phone_theme_takes_effect), color = TextSecondary,
+            style = MaterialTheme.typography.bodySmall)
+        Spacer(Modifier.height(2.dp))
         Text(stringResource(R.string.phone_phone_theme_hint), color = TextSecondary,
             style = MaterialTheme.typography.bodySmall)
     }
     GlassPanel(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(16.dp)) {
-        val dark = io.github.hypercar.ui.theme.LocalAppPalette.current.dark
-        Text(stringResource(if (dark) R.string.phone_current_theme_dark else R.string.phone_current_theme_light),
-            color = TextPrimary, style = MaterialTheme.typography.titleSmall)
+        Text(mode.label.localizedStatus(), color = TextPrimary, style = MaterialTheme.typography.titleSmall)
         Spacer(Modifier.height(4.dp))
-        Text(stringResource(if (dark) R.string.phone_dark_theme_palette else R.string.phone_light_theme_palette), color = TextSecondary,
-            style = MaterialTheme.typography.bodySmall)
+        Text(
+            text = stringResource(
+                when (mode) {
+                    io.github.hypercar.settings.AppThemeMode.Dark -> R.string.phone_theme_desc_dark
+                    io.github.hypercar.settings.AppThemeMode.Dawn -> R.string.phone_theme_desc_dawn
+                    io.github.hypercar.settings.AppThemeMode.Obsidian -> R.string.phone_theme_desc_obsidian
+                    else -> R.string.phone_theme_desc_light
+                }
+            ),
+            color = TextSecondary,
+            style = MaterialTheme.typography.bodySmall,
+        )
+    }
+}
+
+/** 主题预览：圆点里直接放该主题的底色 + 主色环，不用文字描述也能一眼分辨。 */
+private data class ThemeSwatch(val background: Color, val accent: Color)
+
+private fun swatchFor(mode: io.github.hypercar.settings.AppThemeMode): ThemeSwatch = when (mode) {
+    io.github.hypercar.settings.AppThemeMode.Light -> ThemeSwatch(Color(0xFFF2F2F7), Color(0xFF007AFF))
+    io.github.hypercar.settings.AppThemeMode.Dark -> ThemeSwatch(Color(0xFF000000), Color(0xFF0A84FF))
+    io.github.hypercar.settings.AppThemeMode.Dawn -> ThemeSwatch(Color(0xFFEAF2FF), Color(0xFF0071E3))
+    io.github.hypercar.settings.AppThemeMode.Obsidian -> ThemeSwatch(Color(0xFF0A0A0C), Color(0xFF5E5CE6))
+    io.github.hypercar.settings.AppThemeMode.System -> ThemeSwatch(Color(0xFFD9D9DE), Color(0xFF8A8A8E))
+}
+
+@Composable
+private fun ThemePicker(
+    selected: io.github.hypercar.settings.AppThemeMode,
+    onSelect: (io.github.hypercar.settings.AppThemeMode) -> Unit,
+) {
+    val p = io.github.hypercar.ui.theme.LocalAppPalette.current
+    val entries = io.github.hypercar.settings.AppThemeMode.entries
+    Column {
+        entries.forEachIndexed { index, mode ->
+            val swatch = swatchFor(mode)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onSelect(mode) }
+                    .heightIn(min = 52.dp)
+                    .padding(vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(CircleShape)
+                        .background(swatch.background)
+                        .border(2.dp, swatch.accent.copy(alpha = 0.9f), CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(
+                        Modifier
+                            .size(10.dp)
+                            .clip(CircleShape)
+                            .background(swatch.accent),
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                Text(
+                    text = mode.label.localizedStatus(),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = p.text,
+                    maxLines = 1,
+                )
+                Spacer(Modifier.weight(1f))
+                if (mode == selected) {
+                    Icon(
+                        Icons.Rounded.Check,
+                        contentDescription = null,
+                        tint = p.accent,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+            if (index != entries.lastIndex) {
+                // iOS 分组列表：分隔线左内缩到文字起点
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(start = 44.dp)
+                        .height(0.5.dp)
+                        .background(p.outline.copy(alpha = 0.5f)),
+                )
+            }
+        }
     }
 }
 
 @Composable
 private fun SettingsMenuItem(title: String, description: String? = null, onClick: () -> Unit) {
-    Row(
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick).padding(vertical = 16.dp, horizontal = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    HigRow(
+        title = title,
+        subtitle = description,
+        leadingIcon = Icons.Rounded.Settings,
+        leadingTint = HigTint.slate,
+        chevron = true,
+        onClick = onClick,
+    )
+}
+
+/** 设置首页的图标瓦片卡片（两列网格）。 */
+@Composable
+private fun SettingsTile(entry: MenuEntry, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val p = io.github.hypercar.ui.theme.LocalAppPalette.current
+    Column(
+        modifier = modifier
+            .heightIn(min = 104.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .background(p.panel)
+            .clickable(onClick = onClick)
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(title, color = TextPrimary, style = MaterialTheme.typography.titleSmall)
-            if (description != null) {
-                Text(description, color = TextSecondary, style = MaterialTheme.typography.bodySmall,
-                    maxLines = 2, overflow = TextOverflow.Ellipsis)
-            }
+        HigIconTile(icon = entry.icon, tint = entry.tint, size = 32.dp, glyphSize = 18.dp)
+        Spacer(Modifier.height(2.dp))
+        Text(
+            text = entry.title,
+            style = io.github.hypercar.ui.theme.HigType.callout.copy(
+                fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+            ),
+            color = p.text,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (entry.subtitle != null) {
+            Text(
+                text = entry.subtitle,
+                style = io.github.hypercar.ui.theme.HigType.caption1,
+                color = p.secondaryText,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
-        Spacer(Modifier.width(12.dp))
-        Text("›", color = ElectricCyan, style = MaterialTheme.typography.titleLarge)
     }
 }
 
+private data class MenuEntry(
+    val icon: androidx.compose.ui.graphics.vector.ImageVector,
+    val tint: androidx.compose.ui.graphics.Color,
+    val title: String,
+    val subtitle: String?,
+    val page: SettingsPage,
+)
 
 @Composable
 internal fun SwitchRow(

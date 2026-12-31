@@ -7,7 +7,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -19,6 +18,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -27,34 +27,31 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.hypercar.ui.theme.HigMetric
 import io.github.hypercar.ui.theme.HigMotion
-import io.github.hypercar.ui.theme.HigType
+import io.github.hypercar.ui.theme.HigRadius
 import io.github.hypercar.ui.theme.LocalAppPalette
 
 val LocalFloatingNavBarClearance = androidx.compose.runtime.compositionLocalOf { 0.dp }
 
+/** 底部一项：标签 + 图标。 */
 @Immutable
-data class LiquidGlassNavItem(
-    val label: String,
-    val icon: ImageVector,
-)
+data class LiquidGlassNavItem(val label: String, val icon: ImageVector)
 
 /**
- * 底部标签栏（按 Apple HIG 的 Tab Bar 重做）
+ * 底部标签栏 V3
  * ---------------------------------------------------------------------------
- * · 内容高度 50dp，叠在系统导航条安全区之上；顶部 0.5dp 发丝线，不做模糊与投影
- * · 图标 23dp + 标签 Caption(11)，选中态整体转系统蓝，未选中为次级灰
- * · 命中区为整格（宽 = 屏宽/项数，高 50dp），按压时缩到 0.94 并在 0.12s 内回弹
- * · 投屏进行中时，发丝线与选中项一起转强调色，作为「正在投屏」的全局信号
- * 参数与原实现保持一致，调用方无需改动；[backdropLayer] 仅为兼容保留。
+ * 与 V2 的区别：**选中项变成一枚浅色胶囊**（图标 + 文字一起裹进去），
+ * 未选中只剩灰色图标与文字；栏体是扁平底 + 顶部 0.5dp 发丝线，
+ * 投屏进行中时发丝线转主色，作为「后台正在投屏」的全局信号。
+ *
+ * HIG 指标：栏高 52dp、每项命中区整格（宽 = 屏宽/项数）、按压缩到 0.94。
  */
 @Composable
 fun LiquidGlassNavBar(
@@ -81,12 +78,13 @@ fun LiquidGlassNavBar(
             Modifier
                 .fillMaxWidth()
                 .height(0.5.dp)
-                .background(hairline),
+                .background(hairline.copy(alpha = if (projectionBusy) 0.9f else 1f)),
         )
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(HigMetric.tabBarHeight),
+                .height(HigMetric.tabBarHeight)
+                .padding(horizontal = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             items.forEachIndexed { index, item ->
@@ -96,6 +94,11 @@ fun LiquidGlassNavBar(
                     animationSpec = tween((HigMotion.stateSeconds * 1000).toInt()),
                     label = "nav-tint",
                 )
+                val capsuleAlpha by animateFloatAsState(
+                    targetValue = if (selected) 1f else 0f,
+                    animationSpec = tween((HigMotion.stateSeconds * 1000).toInt()),
+                    label = "nav-capsule",
+                )
                 val interaction = remember { MutableInteractionSource() }
                 val pressed by interaction.collectIsPressedAsState()
                 val scale by animateFloatAsState(
@@ -103,7 +106,7 @@ fun LiquidGlassNavBar(
                     animationSpec = tween((HigMotion.pressSeconds * 1000).toInt()),
                     label = "nav-press",
                 )
-                Column(
+                Box(
                     modifier = Modifier
                         .weight(1f)
                         .clickable(
@@ -111,28 +114,39 @@ fun LiquidGlassNavBar(
                             indication = null,
                             enabled = !selected,
                         ) { onSelect(index) }
-                        .padding(vertical = 4.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
+                        .padding(horizontal = 3.dp, vertical = 5.dp),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Icon(
-                        imageVector = item.icon,
-                        contentDescription = item.label,
-                        tint = tint,
+                    Row(
                         modifier = Modifier
-                            .size(23.dp)
+                            .fillMaxWidth()
+                            .height(40.dp)
                             .scale(scale)
-                            .alpha(if (selected) 1f else 0.92f),
-                    )
-                    Spacer(Modifier.height(3.dp))
-                    Text(
-                        text = item.label,
-                        color = tint,
-                        style = HigType.caption2,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 2.dp),
-                    )
+                            .background(
+                                p.accent.copy(alpha = 0.12f * capsuleAlpha),
+                                RoundedCornerShape(HigRadius.control),
+                            ),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
+                    ) {
+                        Icon(
+                            imageVector = item.icon,
+                            contentDescription = item.label,
+                            tint = tint,
+                            modifier = Modifier.size(21.dp),
+                        )
+                        if (selected) {
+                            Spacer(Modifier.size(6.dp))
+                            Text(
+                                text = item.label,
+                                color = tint,
+                                style = io.github.hypercar.ui.theme.HigType.caption1.copy(fontWeight = FontWeight.SemiBold),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(end = 2.dp),
+                            )
+                        }
+                    }
                 }
             }
         }

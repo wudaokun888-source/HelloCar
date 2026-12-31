@@ -88,6 +88,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.sp
 import io.github.hypercar.ui.theme.HigRadius
+import io.github.hypercar.ui.theme.HigTint
 import io.github.hypercar.ui.theme.HigRow
 import io.github.hypercar.ui.theme.HigSpacing
 import io.github.hypercar.ui.theme.HigType
@@ -222,8 +223,6 @@ fun HomeScreen(
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
-                    HomeLargeTitle(profileLabel)
-                    SetupEntry()
                     StatusHeroCard(
                         startEnabled = startup.manualReady && selection.profile != null,
                         startBlockReason = startBlockReason,
@@ -238,13 +237,14 @@ fun HomeScreen(
                         profileLabel = profileLabel,
                         badgeKey = badgeKey,
                     )
-                    ProjectionHelpCard(snapshot)
-                    ReceiverPairingRecoveryCard(snapshot, onStop)
+                    SetupEntry()
                     StatGrid(
                         snapshot = snapshot,
                         onOpenShizuku = onOpenShizukuSettings,
                         degradedHint = degradedChipHint(snapshot, startup),
                     )
+                    ProjectionHelpCard(snapshot)
+                    ReceiverPairingRecoveryCard(snapshot, onStop)
                     Spacer(modifier = Modifier.height(LocalFloatingNavBarClearance.current))
                 }
                 Column(
@@ -266,12 +266,10 @@ fun HomeScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 0.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+                    .padding(horizontal = 0.dp, vertical = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(HigSpacing.groupGap),
             ) {
-                HomeLargeTitle(profileLabel)
-                SetupEntry()
-                // 第一张卡：实时步骤（Negotiating 时显示 link.step）
+                // V3 顺序：状态舞台 → 准备事项 → 仪表盘读数 → 权限清单 → 链路明细 → 帮助卡
                 StatusHeroCard(
                     startEnabled = startup.manualReady && selection.profile != null,
                     startBlockReason = startBlockReason,
@@ -286,19 +284,19 @@ fun HomeScreen(
                     profileLabel = profileLabel,
                     badgeKey = badgeKey,
                 )
-                ProjectionHelpCard(snapshot)
-                ReceiverPairingRecoveryCard(snapshot, onStop)
-                // 四枚状态芯片改成 2×2：原来单行横滑，Shizuku 在窄屏上被挤出屏幕
+                SetupEntry()
                 StatGrid(
                     snapshot = snapshot,
                     onOpenShizuku = onOpenShizukuSettings,
                     degradedHint = degradedChipHint(snapshot, startup),
                 )
-                if (startup.manualReady) Checklist()
                 if (snapshot.link is io.github.hypercar.core.LinkState.Connected) {
                     ConnectionStageCard(snapshot.pipeline.takeIf { it.active }
                         ?: io.github.hypercar.core.PipelineDiagnostics())
                 }
+                if (startup.manualReady) Checklist()
+                ProjectionHelpCard(snapshot)
+                ReceiverPairingRecoveryCard(snapshot, onStop)
 
                 Spacer(modifier = Modifier.height(8.dp + LocalFloatingNavBarClearance.current))
             }
@@ -325,32 +323,6 @@ fun HomeScreen(
 }
 
 
-/** 首页大标题（HIG Large Title）：应用名 + 当前车机档案，作为整页的唯一标题层级。 */
-@Composable
-private fun HomeLargeTitle(profileLabel: String?) {
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .padding(start = HigSpacing.pageHorizontal + 4.dp, end = HigSpacing.pageHorizontal, top = HigSpacing.xs, bottom = HigSpacing.xs),
-    ) {
-        Text(
-            text = stringResource(R.string.app_name),
-            style = HigType.largeTitle,
-            color = TextPrimary,
-            maxLines = 1,
-        )
-        if (!profileLabel.isNullOrBlank()) {
-            Spacer(Modifier.height(2.dp))
-            Text(
-                text = profileLabel,
-                style = HigType.footnote,
-                color = TextSecondary,
-                maxLines = 1,
-            )
-        }
-    }
-}
-
 /** 首页唯一的设置入口：一行卡片，显示还剩几项待完成，点开抽屉做具体授权。 */
 @Composable
 private fun SetupEntryRow(pending: Int, onClick: () -> Unit) {
@@ -371,7 +343,7 @@ private fun SetupEntryRow(pending: Int, onClick: () -> Unit) {
                 subtitle = if (pending > 0) stringResource(R.string.phone_home_setup_pending, pending)
                 else stringResource(R.string.phone_home_setup_complete),
                 leadingIcon = if (pending > 0) Icons.Rounded.Shield else Icons.Rounded.VerifiedUser,
-                leadingTint = if (pending > 0) p.warning else p.success,
+                leadingTint = if (pending > 0) HigTint.orange else HigTint.green,
                 chevron = true,
                 onClick = onClick,
             )
@@ -380,7 +352,7 @@ private fun SetupEntryRow(pending: Int, onClick: () -> Unit) {
 }
 
 @Composable
-private fun ProjectionHelpCard(snapshot: SessionSnapshot) {
+internal fun ProjectionHelpCard(snapshot: SessionSnapshot) {
     val issue = snapshot.homeStartIssue
     if (issue != null) {
         val retrying = issue == HomeStartIssue.RETRYING
@@ -412,7 +384,7 @@ private fun ProjectionHelpCard(snapshot: SessionSnapshot) {
 }
 
 @Composable
-private fun ReceiverPairingRecoveryCard(snapshot: SessionSnapshot, onStop: () -> Unit) {
+internal fun ReceiverPairingRecoveryCard(snapshot: SessionSnapshot, onStop: () -> Unit) {
     val scope = rememberCoroutineScope()
     val recovery = snapshot.receiverPairingRecovery ?: return
     if (recovery.attempt != snapshot.connectionAttemptId || snapshot.link is LinkState.Connected) return
@@ -534,7 +506,7 @@ private fun degradedChipHint(snapshot: SessionSnapshot, startup: StartupReadines
 
 
 @Composable
-private fun FirstConnectGuideCard(startup: StartupReadiness, snapshot: SessionSnapshot, expanded: Boolean, onToggleGuide: () -> Unit) {
+internal fun FirstConnectGuideCard(startup: StartupReadiness, snapshot: SessionSnapshot, expanded: Boolean, onToggleGuide: () -> Unit) {
     val context = LocalContext.current
     val revision = SettingsRevision.value
     val headUnit = remember(revision) { HeadUnitProfiles.selection().profile }
