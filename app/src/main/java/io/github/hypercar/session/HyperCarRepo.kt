@@ -9807,7 +9807,7 @@ object HyperCarRepo {
                                 }
                                 log(
                                     "SESSION: 等待本轮车机邀请/0x4301，已等 ${waited}s；" +
-                                        "蓝牙会话次数=${coordinator.sessionStartCount} 已收Wi-Fi凭据=${seen?.ssid != null}，保持广播与监听",
+                                        "蓝牙会话次数=${coordinator.sessionStartCount} 当前候选含热点名称=${!seen?.ssid.isNullOrBlank()}，保持广播与监听",
                                 )
                             }
                         } else if (seen == null) {
@@ -10674,12 +10674,10 @@ object HyperCarRepo {
         carWithEntries.monitorHonor(diagnosticId) {
             scope.launch {
                 launch {
-                    try {
-                        HonorStartupDiagnostics.observe(context, diagnosticId, _snapshots, ::current, ::log)
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (error: Exception) {
+                    guardHonorStartup({ error ->
                         if (current()) log("CARLIFE-HONOR: attempt=$diagnosticId startup=unknown reason=${error.javaClass.simpleName}")
+                    }) {
+                        HonorStartupDiagnostics.observe(context, diagnosticId, _snapshots, ::current, ::log)
                     }
                 }
                 try {
