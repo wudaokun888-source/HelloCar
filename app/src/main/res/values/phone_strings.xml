@@ -309,7 +309,13 @@
     <string name="phone_shizuku_authorized_hint">"The HelloCar interface is authorized. CarWith works without Shizuku."</string>
     <string name="phone_shizuku_request_hint">"Tap the button below to open the authorization dialog. If it does not appear, open Shizuku and check that the service is running."</string>
     <string name="phone_shizuku_start_hint">"Open Shizuku and start the service using wireless debugging or root."</string>
-    <string name="phone_shizuku_install_hint">"Install Shizuku, start its service, and authorize HelloCar to use the HelloCar interface. Tap Install to open the latest GitHub release."</string>
+    <string name="phone_shizuku_install_hint">"Install Shizuku, start its service, and authorize HelloCar to use the HelloCar interface. The button installs the bundled official build with no network needed; then start the service from Shizuku with wireless debugging."</string>
+    <string name="phone_shizuku_install_bundled">"Install Shizuku (bundled %1$s)"</string>
+    <string name="phone_shizuku_update_bundled">"Update bundled Shizuku to %1$s"</string>
+    <string name="phone_shizuku_bundled_note">"Official Shizuku %1$s is bundled; installing needs no network. Start its service yourself after authorizing."</string>
+    <string name="phone_shizuku_need_unknown_sources">"Install unknown apps is open. Allow HelloCar, then tap install again."</string>
+    <string name="phone_shizuku_bundle_missing">"The bundled installer is unavailable; the official download page was opened."</string>
+    <string name="phone_shizuku_install_failed">"Could not open the installer: %1$s"</string>
     <string name="phone_bmw_handoff_address">The car has not started Wi-Fi iAP2. A generated Bluetooth address is in use. If projection exits, start and authorize Shizuku or enter the phone’s actual Bluetooth MAC in Advanced settings, then reconnect.</string>
     <string name="phone_device_identity_bluetooth_mac">"Device identity (Bluetooth MAC)"</string>
     <string name="phone_automatic">"Automatic"</string>

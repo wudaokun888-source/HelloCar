@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
     <cache-path name="updates" path="updates/" />
+    <!-- 内置 Shizuku 安装包解包后的落点，装完即可删 -->
+    <cache-path name="shizuku" path="shizuku/" />
 </paths>

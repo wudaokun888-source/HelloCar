@@ -29,6 +29,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,13 +39,16 @@ import android.Manifest
 import android.content.pm.PackageManager
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.hypercar.perm.AppPermissions
 import io.github.hypercar.perm.PermGroup
+import io.github.hypercar.shizuku.ShizukuBundle
 import io.github.hypercar.shizuku.ShizukuState
 import io.github.hypercar.shizuku.ShizukuTools
 import io.github.hypercar.ui.components.CapsuleButton
@@ -77,6 +81,45 @@ internal fun ShizukuSection() {
         ShizukuState.NotGranted -> stringResource(R.string.phone_running_authorization_required) to AmberWarning
         ShizukuState.NotRunning -> stringResource(R.string.phone_installed_stopped) to AmberWarning
         ShizukuState.NotInstalled -> stringResource(R.string.phone_not_installed) to TextSecondary
+    }
+
+    val scope = rememberCoroutineScope()
+    // 安装 / 卸载 Shizuku 会改变包状态：从系统安装器或设置页返回后重算一次。
+    var revision by remember { mutableIntStateOf(0) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                revision++
+                ShizukuTools.refresh(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    val bundled = remember(revision) { ShizukuBundle.bundled(context) }
+    val installed = remember(revision) { ShizukuBundle.installedVersionCode(context) }
+    val hasBundledUpdate = bundled != null && (installed == null || bundled.versionCode > installed)
+    var notice by remember { mutableStateOf<String?>(null) }
+
+    /** 内置包 → 系统安装器。读 assets 与算 sha256 都在 IO 线程，主线程只拿结果。 */
+    fun installBundled() {
+        scope.launch {
+            notice = null
+            when (val result = withContext(Dispatchers.IO) { ShizukuBundle.install(context) }) {
+                is ShizukuBundle.Launch.Started -> Unit
+                ShizukuBundle.Launch.NeedUnknownSources -> {
+                    ShizukuBundle.openUnknownSourcesSettings(context)
+                    notice = context.getString(R.string.phone_shizuku_need_unknown_sources)
+                }
+                ShizukuBundle.Launch.MissingAsset -> {
+                    ShizukuTools.openShizukuSite(context)
+                    notice = context.getString(R.string.phone_shizuku_bundle_missing)
+                }
+                is ShizukuBundle.Launch.Failed ->
+                    notice = context.getString(R.string.phone_shizuku_install_failed, result.reason)
+            }
+        }
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -116,8 +159,10 @@ internal fun ShizukuSection() {
 
             when (state) {
                 ShizukuState.NotInstalled -> CapsuleButton(
-                    text = stringResource(R.string.phone_install_shizuku),
-                    onClick = { ShizukuTools.openShizukuSite(context) },
+                    text = bundled
+                        ?.let { stringResource(R.string.phone_shizuku_install_bundled, it.versionName) }
+                        ?: stringResource(R.string.phone_install_shizuku),
+                    onClick = { if (bundled != null) installBundled() else ShizukuTools.openShizukuSite(context) },
                     modifier = Modifier.fillMaxWidth(),
                     filled = true,
                 )
@@ -152,6 +197,33 @@ internal fun ShizukuSection() {
                 )
             }
 
+            // 已装旧版：给一行次级入口，主按钮仍留给当前状态下最该做的事。
+            if (state != ShizukuState.NotInstalled && hasBundledUpdate && bundled != null) {
+                Spacer(modifier = Modifier.height(8.dp))
+                CapsuleButton(
+                    text = stringResource(R.string.phone_shizuku_update_bundled, bundled.versionName),
+                    onClick = { installBundled() },
+                    modifier = Modifier.fillMaxWidth(),
+                    filled = false,
+                )
+            }
+
+            bundled?.let {
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = stringResource(R.string.phone_shizuku_bundled_note, it.versionName),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextSecondary,
+                )
+            }
+            notice?.let {
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = it,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = AmberWarning,
+                )
+            }
 
         }
     }
