@@ -70,7 +70,7 @@ import io.github.hypercar.ui.components.SectionLabel
 import io.github.hypercar.ui.theme.AmberWarning
 import io.github.hypercar.ui.theme.ElectricCyan
 import io.github.hypercar.ui.theme.StrokeGlass
-import io.github.hypercar.ui.theme.SurfaceInset
+import io.github.hypercar.ui.theme.SurfaceDialog
 import io.github.hypercar.ui.theme.TextPrimary
 import io.github.hypercar.ui.theme.TextSecondary
 
@@ -165,7 +165,9 @@ internal fun TargetCarSection() {
                     onDismissRequest = { expanded = false },
                     modifier = Modifier.width(352.dp),
                     shape = RoundedCornerShape(14.dp),
-                    containerColor = SurfaceInset,
+                    // 浮层必须实底：inset 只有 5% 透明微底，用它当菜单底会把下面页面文字透上来。
+                    containerColor = SurfaceDialog,
+                    tonalElevation = 0.dp,
                     border = androidx.compose.foundation.BorderStroke(1.dp, StrokeGlass),
                 ) {
                     DropdownMenuItem(

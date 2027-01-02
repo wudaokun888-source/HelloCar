@@ -555,7 +555,8 @@ private fun PilotOverlaySheet(onDismiss: () -> Unit, content: @Composable () -> 
     androidx.compose.material3.ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surface,
+        // 浮层实底：colorScheme.surface 在浅色主题下是 87% 半透明 panel，长列表滚动时会透底字。
+        containerColor = io.github.hypercar.ui.theme.SurfaceDialog,
     ) {
         Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
             Row(

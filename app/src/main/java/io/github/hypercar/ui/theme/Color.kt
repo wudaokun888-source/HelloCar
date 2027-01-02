@@ -33,6 +33,12 @@ data class AppPalette(
     val inset: Color,
     val navigation: Color,
     val scrim: Color,
+    /**
+     * 浮层/弹窗底色，必须完全不透明。
+     * 页面上的卡片用 [panel]（半透明玻璃）没问题，因为它背后就是同一张页面底；
+     * 但弹窗背后是任意内容，一旦用半透明色，文字会直接压在首页上（1.0.0.59 的真实事故）。
+     */
+    val dialog: Color,
     /** 页面网格色：V4 不用网格，与底色同色即等于关掉。 */
     val grid: Color = Color(0xFF000000),
     /** 玻璃发丝描边。 */
@@ -59,6 +65,7 @@ val DarkAppPalette = AppPalette(
     onAccent = Color(0xFFFFFFFF),
     inset = Color(0x14FFFFFF),
     navigation = Color(0xFF0A0A0C),
+    dialog = Color(0xFF1C1C1E),
     scrim = Color(0xB3000000),
     grid = Color(0xFF000000),
     glassStroke = Color(0x26FFFFFF),
@@ -84,6 +91,7 @@ val LightAppPalette = AppPalette(
     onAccent = Color(0xFFFFFFFF),
     inset = Color(0x0D3C3C43),
     navigation = Color(0xFFF9F9FB),
+    dialog = Color(0xFFFFFFFF),
     scrim = Color(0x33000000),
     grid = Color(0xFFF5F6F8),
     glassStroke = Color(0x143C3C43),
@@ -107,6 +115,7 @@ val DawnAppPalette = AppPalette(
     onAccent = Color(0xFFFFFFFF),
     inset = Color(0x140071E3),
     navigation = Color(0xFFF3F8FF),
+    dialog = Color(0xFFFFFFFF),
     scrim = Color(0x33000000),
     grid = Color(0xFFEAF2FF),
     glassStroke = Color(0x1A3C5A80),
@@ -130,6 +139,7 @@ val ObsidianAppPalette = AppPalette(
     onAccent = Color(0xFFFFFFFF),
     inset = Color(0x14FFFFFF),
     navigation = Color(0xFF121216),
+    dialog = Color(0xFF17171C),
     scrim = Color(0xB3000000),
     grid = Color(0xFF0A0A0C),
     glassStroke = Color(0x26FFFFFF),
@@ -193,6 +203,10 @@ val SurfaceInset: Color
 
 val SurfaceNavBar: Color
     @Composable @ReadOnlyComposable get() = LocalAppPalette.current.navigation
+
+/** 浮层/弹窗实底：盖在任意内容之上的容器必须用它，不能用 [SurfaceInset]（半透明）或 panel。 */
+val SurfaceDialog: Color
+    @Composable @ReadOnlyComposable get() = LocalAppPalette.current.dialog
 
 val ScrimDeepSpace: Color
     @Composable @ReadOnlyComposable get() = LocalAppPalette.current.scrim
